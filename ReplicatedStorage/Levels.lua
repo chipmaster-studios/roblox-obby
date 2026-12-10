@@ -12,7 +12,7 @@
 --   * Highest DifficultyTier per level: 1,1,2,1,3,3 / 2,3,3,3,4,4 / 4,4,5,4,5,5 (breather dips).
 --   * New modules debut in TeachSafe levels and appear in 2+ later levels; rising_lava and
 --     darkness_zone debut in Section 3. galloping_bridge: TeachSafe debut L12, then L16, L18.
---     cantilever_resonator: TeachSafe debut L12, then L18. Pendulums: at most 4 instances in total.
+--     cantilever_resonator: TeachSafe debut L12, then L18. thermal_bar: debut L10 (extend), L13 (contract). Pendulums: at most 4 instances in total.
 -- CheckpointPositions = obstacle numbers AFTER which a checkpoint pad is built
 -- (every level also starts on one). Levels 1-5: start only; 6-11: middle; 12-18: thirds.
 
@@ -130,12 +130,12 @@ local DEFS = {
 			{ Name = "button_sequence", Params = { Width = 10, Timing = 1.5, Gap = 3 } }
 		},
 		CheckpointPositions = { 5 } },
-	{ Level = 10, Tower = 2, Theme = "Server Room", TeachSafe = false,
+	{ Level = 10, Tower = 2, Theme = "Server Room", TeachSafe = true,
 		Obstacles = {
 			{ Name = "low_gravity", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
-			{ Name = "pushable_block", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
-			{ Name = "bouncy_surface", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
 			{ Name = "slippery_part", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
+			{ Name = "bouncy_surface", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
+			{ Name = "thermal_bar", Params = { Width = 6.8, Timing = 0.75, Gap = 5 , Mode = "extend" } },
 			{ Name = "pushable_block", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
 			{ Name = "pushable_block", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
 			{ Name = "wind_zone", Params = { Width = 6.8, Timing = 0.75, Gap = 5, WindSide = 1 } },
@@ -145,6 +145,7 @@ local DEFS = {
 			{ Name = "slippery_part", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } },
 			{ Name = "low_gravity", Params = { Width = 6.8, Timing = 0.75, Gap = 5 } }
 		},
+		Decor = { "bloxorz_shrine" },
 		CheckpointPositions = { 6 } },
 	{ Level = 11, Tower = 2, Theme = "Server Room", TeachSafe = true,
 		Obstacles = {
@@ -181,7 +182,7 @@ local DEFS = {
 	{ Level = 13, Tower = 3, Theme = "Core", TeachSafe = true,
 		Obstacles = {
 			{ Name = "rising_lava", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
-			{ Name = "sticky_floor", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
+			{ Name = "thermal_bar", Params = { Width = 10, Timing = 1.5, Gap = 3, Mode = "contract" } },
 			{ Name = "button", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "speed_booster", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "rising_lava", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
@@ -366,6 +367,10 @@ for g, def in ipairs(DEFS) do
 	local cp = addCheckpoint(Vector3.new(padBox.Center.X, padBox.Top, padBox.Center.Z), tower, g)
 	local function originAt(p) return CFrame.lookAt(p, p + F) end
 	table.insert(level.Elements, { Name = "checkpoint", Params = { Origin = originAt(farPoint - F * 10), CP = cp, Color = floorColor, Level = g } })
+	for _, d in ipairs(def.Decor or {}) do -- off-path decoration, 14 studs to the pad's left
+		local pos = Vector3.new(padBox.Center.X, padBox.Top, padBox.Center.Z) - rightOf(F) * 14
+		table.insert(level.Elements, { Name = d, Params = { Origin = originAt(pos), Level = g } })
+	end
 	table.insert(level.Platforms, { Pos = padBox.Center, Size = padBox.Size, Dir = F, Top = padBox.Top })
 	table.insert(level.PlatformPositions, padBox.Center)
 	local top, exitWidth = padBox.Top, 10

@@ -1230,5 +1230,134 @@ def("cantilever_resonator", "ENVIRONMENT", 5,
 		end)
 	end)
 
+-- thermal_bar (PHYSICS, tier 4): a bar fixed at one end whose length follows temperature:
+--   L(T) = L0 * (1 + Alpha * (T - T_ambient))
+--   dT/dt = HeatRate during a Heat burst, CoolRate during a Cool burst (each press = BurstSeconds,
+--           pressing again refreshes it), otherwise -sign(T - T_ambient) * DecayRate.
+--   T is clamped to [T_cold, T_hot]. Temperature lives on the server, so everyone sees one bar.
+-- Mode "extend": at ambient the bar ends 8 studs short of the far platform (unjumpable); heat it
+--   until it reaches across. Mode "contract": the bar hangs overhead from the far side and pokes
+--   3 studs out over the jump gap, so your jump hits it; cool it until it pulls back.
+-- Alpha default is 0.002 (not 0.00075): an unjumpable >7-stud gap needs more than the 3 studs of
+-- travel 0.00075 gives. Anchored, Size/CFrame updated on Heartbeat. Grows <= ~1.6 studs/s, so
+-- no rider carrying. Never lethal. A player dying in the section, or nobody touching the bar for
+-- 10 s (with no burst running), returns it to ambient over 1 s.
+def("thermal_bar", "PHYSICS", 4,
+	{ Width = 8, Gap = 4, L0 = 20, Alpha = 0.002, T_ambient = 20, T_hot = 220, T_cold = -180,
+		HeatRate = 40, CoolRate = -40, DecayRate = 10, BurstSeconds = 5, Mode = "extend", BarWidth = 4, BarThickness = 0.5 },
+	function(p)
+		return { Length = (p.Mode == "contract") and 30 or 40, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) }
+	end,
+	function(m, o, p)
+		local w = width(p, 6)
+		local contract = p.Mode == "contract"
+		local barCF, dirSign -- pivot (fixed end, centre of the end face) and growth direction
+		if contract then
+			slab(m, o, 0, 6, 0, w, { Color = p.Color })
+			slab(m, o, 12, 30, 0, w, { Color = p.Color })
+			P(m, { Name = "BarPost", Size = Vector3.new(1.5, 6.5, 1.5), CFrame = at(o, 29.25, 3.25, 0), Color = Color3.fromRGB(70, 70, 80) })
+			barCF = at(o, 29, 5.5 + p.BarThickness / 2, 0) -- bottom of the bar 5.5 studs up
+			dirSign = 1 -- grows back toward the start (towards smaller `along`)
+		else
+			slab(m, o, 0, 6, 0, w, { Color = p.Color })
+			exitPad(m, o, 40, 0, w, p) -- far platform 34..40: 8 studs past the ambient bar end
+			barCF = at(o, 6, -p.BarThickness / 2, 0)
+			dirSign = -1 -- grows forward
+		end
+		local bar = P(m, { Name = "ThermalBar", Size = Vector3.new(p.BarWidth, p.BarThickness, p.L0), CFrame = barCF,
+			Color = Color3.fromRGB(150, 150, 160), Material = Enum.Material.Metal })
+		local function pedestal(side, text, color)
+			local ped = P(m, { Name = text .. "Pedestal", Size = Vector3.new(1.5, 3.5, 1.5), CFrame = at(o, 3, 1.75, side),
+				Color = color, Material = Enum.Material.Neon })
+			local pr = Instance.new("ProximityPrompt")
+			pr.ActionText, pr.ObjectText = text, "Thermal bar"
+			pr.RequiresLineOfSight, pr.MaxActivationDistance = false, 12
+			pr.Parent = ped
+			return ped, pr
+		end
+		local heatPed, heatPrompt = pedestal(w / 2 - 0.75, "Heat", Color3.fromRGB(255, 110, 30))
+		local _, coolPrompt = pedestal(-(w / 2 - 0.75), "Cool", Color3.fromRGB(60, 140, 255))
+		local gui = Instance.new("BillboardGui")
+		gui.Size, gui.StudsOffset = UDim2.fromOffset(110, 36), Vector3.new(0, 3, 0)
+		gui.Parent = heatPed
+		local label = Instance.new("TextLabel")
+		label.Size, label.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+		label.TextColor3, label.TextStrokeTransparency, label.TextScaled = Color3.new(1, 1, 1), 0, true
+		label.Font = Enum.Font.GothamBold
+		label.Parent = gui
+
+		local T = p.T_ambient
+		local heatUntil, coolUntil, resetUntil, lastTouch = 0, 0, 0, os.clock()
+		heatPrompt.Triggered:Connect(function() heatUntil, coolUntil = os.clock() + p.BurstSeconds, 0 end)
+		coolPrompt.Triggered:Connect(function() coolUntil, heatUntil = os.clock() + p.BurstSeconds, 0 end)
+		bar.Touched:Connect(function(hit) if charOf(hit) then lastTouch = os.clock() end end)
+		local function startReset()
+			heatUntil, coolUntil, resetUntil = 0, 0, os.clock() + 1
+		end
+		onDeathIn(m, at(o, 20, -10, 0), Vector3.new(w + 20, 80, 50), startReset)
+
+		local COLD, AMB, HOT = Color3.fromRGB(60, 140, 255), Color3.fromRGB(150, 150, 160), Color3.fromRGB(255, 110, 30)
+		running(m, function(_, dt)
+			local now = os.clock()
+			if now < resetUntil then
+				T += (p.T_ambient - T) * math.min(1, dt / math.max(resetUntil - now, dt))
+			elseif now < heatUntil then
+				T += p.HeatRate * dt
+			elseif now < coolUntil then
+				T += p.CoolRate * dt
+			else
+				if now - lastTouch > 10 and math.abs(T - p.T_ambient) > 1 then startReset() end
+				local d = p.T_ambient - T
+				T += math.sign(d) * math.min(math.abs(d), p.DecayRate * dt)
+			end
+			T = math.clamp(T, p.T_cold, p.T_hot)
+			local L = p.L0 * (1 + p.Alpha * (T - p.T_ambient))
+			bar.Size = Vector3.new(p.BarWidth, p.BarThickness, L)
+			bar.CFrame = barCF * CFrame.new(0, 0, dirSign * L / 2)
+			if T >= p.T_ambient then
+				local k = (T - p.T_ambient) / (p.T_hot - p.T_ambient)
+				bar.Color = AMB:Lerp(HOT, k)
+				bar.Material = (k > 0.75) and Enum.Material.Neon or Enum.Material.Metal
+			else
+				local k = (p.T_ambient - T) / (p.T_ambient - p.T_cold)
+				bar.Color = AMB:Lerp(COLD, k)
+				bar.Material = (k > 0.75) and Enum.Material.Neon or Enum.Material.Metal
+			end
+			label.Text = string.format("%d °C", math.floor(T + 0.5))
+		end)
+	end)
+
+-- bloxorz_shrine (decor, not an obstacle): a homage to the 2007 puzzle game. Built beside a
+-- level's start pad (Levels.lua `Decor`), off the path. Only the pedestal collides.
+def("bloxorz_shrine", "DECOR", 1, {},
+	function() return { Length = 0, Rise = 0, MinRise = 0, ExitWidth = 0 } end,
+	function(m, o, p)
+		local RUST = Color3.fromRGB(150, 80, 45)
+		P(m, { Name = "ShrinePedestal", Size = Vector3.new(6, 1, 6), CFrame = o * CFrame.new(0, -0.5, 0),
+			Color = Color3.fromRGB(70, 70, 80), Material = Enum.Material.Slate })
+		P(m, { Name = "BloxBlock", Size = Vector3.new(1, 2, 1), CFrame = o * CFrame.new(-1.2, 1, 0),
+			Color = RUST, Material = Enum.Material.CorrodedMetal, CanCollide = false, CanTouch = false })
+		P(m, { Name = "GoalHole", Size = Vector3.new(1, 0.05, 1), CFrame = o * CFrame.new(1.5, 0.03, 0),
+			Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic, CanCollide = false, CanTouch = false })
+		for _, e in ipairs({ { 0, 0.6, 1.2, 0.1 }, { 0, -0.6, 1.2, 0.1 }, { 0.6, 0, 0.1, 1.2 }, { -0.6, 0, 0.1, 1.2 } }) do
+			P(m, { Name = "HoleRim", Size = Vector3.new(e[3], 0.1, e[4]), CFrame = o * CFrame.new(1.5 + e[1], 0.05, e[2]),
+				Color = Color3.fromRGB(255, 200, 60), Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
+		end
+		local function text(cf, size, str, h)
+			local anchor = P(m, { Name = "ShrineText", Size = Vector3.new(0.2, 0.2, 0.2), CFrame = cf, Transparency = 1,
+				CanCollide = false, CanTouch = false, CanQuery = false })
+			local g = Instance.new("BillboardGui")
+			g.Size, g.MaxDistance = size, 80
+			g.Parent = anchor
+			local l = Instance.new("TextLabel")
+			l.Size, l.BackgroundTransparency, l.TextScaled = UDim2.fromScale(1, 1), 1, true
+			l.TextColor3, l.TextStrokeTransparency, l.Font = h and Color3.fromRGB(255, 210, 90) or Color3.new(1, 1, 1), 0, Enum.Font.GothamBold
+			l.Text = str
+			l.Parent = g
+		end
+		text(o * CFrame.new(0, 5, 0), UDim2.fromOffset(260, 40), "BLOXORZ · COOLMATH · 2007", true)
+		text(o * CFrame.new(0, 3, 0), UDim2.fromOffset(260, 28), "Roll the block. Stand it upright. Drop it in.", false)
+	end)
+
 Lib.Entries = entries
 return Lib
