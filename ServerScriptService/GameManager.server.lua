@@ -36,6 +36,7 @@ local function loadModule(name)
 end
 local Story = loadModule("Story") or {}
 local Levels = loadModule("Levels") or {}
+local Floor2Levels = loadModule("Floor2Levels") or {}
 local PER_TOWER = Levels.LevelsPerTower or 6
 local TOWERS = Levels.TowerCount or 3
 local BOSS_LEVEL = TOWERS * PER_TOWER + 1
@@ -493,6 +494,74 @@ ownerCP.OnServerEvent:Connect(function(player, step)
 	player:SetAttribute("Level", info.Level)
 	sendToCheckpoint(player)
 	task.spawn(saveProgress, player)
+end)
+
+
+-- Player level navigation: arrows move one level at a time across both available floors.
+local navigateLevel = ReplicatedStorage:FindFirstChild("NavigateLevel") or Instance.new("RemoteEvent")
+navigateLevel.Name = "NavigateLevel"
+navigateLevel.Parent = ReplicatedStorage
+
+local FLOOR1_MAX = #Levels + 1 -- includes The Chipmaster boss run
+local FLOOR2_CPS = Floor2Levels.Checkpoints or {}
+local FLOOR2_MAX = #Floor2Levels + 1 -- includes The Beacon Engine boss run
+
+local function firstCheckpointFor(checkpointList, level)
+	for index, info in ipairs(checkpointList) do
+		if info.Level == level then return index, info end
+	end
+end
+
+local function teleportTo(player, position)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not root then return end
+	local target = CFrame.new(position + Vector3.new(0, 4, 0))
+	task.spawn(function()
+		for _ = 1, 5 do
+			if not root.Parent then return end
+			root.AssemblyLinearVelocity = Vector3.zero
+			character:PivotTo(target)
+			task.wait(0.3)
+			if (root.Position - target.Position).Magnitude < 8 then return end
+		end
+	end)
+end
+
+navigateLevel.OnServerEvent:Connect(function(player, step)
+	if step ~= -1 and step ~= 1 then return end
+	local stats = getStats(player)
+	if not stats then return end
+
+	local floor = player:GetAttribute("Floor") == 2 and 2 or 1
+	local level = floor == 2 and (player:GetAttribute("F2Level") or 1) or (player:GetAttribute("Level") or 1)
+	local targetFloor, targetLevel = floor, level + step
+
+	if targetFloor == 1 and targetLevel > FLOOR1_MAX then
+		targetFloor, targetLevel = 2, 1
+	elseif targetFloor == 2 and targetLevel < 1 then
+		targetFloor, targetLevel = 1, FLOOR1_MAX
+	end
+	targetLevel = math.clamp(targetLevel, 1, targetFloor == 1 and FLOOR1_MAX or FLOOR2_MAX)
+
+	if targetFloor == 1 then
+		local cp, info = firstCheckpointFor(CPS, targetLevel)
+		if not cp or not info then return end
+		player:SetAttribute("Floor", 1)
+		player:SetAttribute("CP", cp)
+		stats.Tower.Value = info.Tower
+		player:SetAttribute("Level", info.Level)
+		teleportTo(player, info.Pos)
+		task.spawn(saveProgress, player)
+	else
+		local cp, info = firstCheckpointFor(FLOOR2_CPS, targetLevel)
+		if not cp or not info then return end
+		player:SetAttribute("F2Unlocked", true)
+		player:SetAttribute("Floor", 2)
+		player:SetAttribute("F2CP", cp)
+		player:SetAttribute("F2Level", info.Level)
+		teleportTo(player, info.Pos)
+	end
 end)
 
 local function hookCheckpoint(cp)
