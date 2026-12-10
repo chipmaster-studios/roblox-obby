@@ -469,12 +469,12 @@ local function buildBackground()
 	local Lighting = game:GetService("Lighting")
 	if not Lighting:FindFirstChildOfClass("Atmosphere") then
 		local atmo = Instance.new("Atmosphere")
-		atmo.Density = 0.35
-		atmo.Offset = 0.1
+		atmo.Density = 0.22 -- light haze: distant skyline fades, the course stays sharp
+		atmo.Offset = 0.25
 		atmo.Color = Color3.fromRGB(190, 200, 230)
 		atmo.Decay = Color3.fromRGB(90, 80, 130)
 		atmo.Glare = 0.3
-		atmo.Haze = 1.5
+		atmo.Haze = 0.6
 		atmo.Parent = Lighting
 	end
 	local terrain = Workspace:FindFirstChildOfClass("Terrain")

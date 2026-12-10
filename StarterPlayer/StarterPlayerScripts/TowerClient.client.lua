@@ -228,9 +228,9 @@ local coinCount = stats:WaitForChild("Coins")
 -- Per-tower mood: factory daylight, dark server room, red-hot core, night for the boss
 local normalLight = { Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime, OutdoorAmbient = Lighting.OutdoorAmbient }
 local MOODS = {
-	[2] = { Brightness = 1, ClockTime = 19, OutdoorAmbient = Color3.fromRGB(70, 50, 110) },
-	[3] = { Brightness = 1.5, ClockTime = 17.5, OutdoorAmbient = Color3.fromRGB(140, 60, 50) },
-	[4] = { Brightness = 0.3, ClockTime = 0, OutdoorAmbient = Color3.fromRGB(40, 40, 50) },
+	[2] = { Brightness = 2, ClockTime = 17.6, OutdoorAmbient = Color3.fromRGB(120, 100, 160) },
+	[3] = { Brightness = 2.2, ClockTime = 17, OutdoorAmbient = Color3.fromRGB(170, 100, 90) },
+	[4] = { Brightness = 1, ClockTime = 20, OutdoorAmbient = Color3.fromRGB(90, 90, 110) },
 }
 local function updateLighting()
 	local goal = MOODS[math.min(tower.Value, 4)] or normalLight
