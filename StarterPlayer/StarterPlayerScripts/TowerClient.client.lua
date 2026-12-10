@@ -238,7 +238,7 @@ local normalLight = { Brightness = Lighting.Brightness, ClockTime = Lighting.Clo
 local MOODS = {
 	[2] = { Brightness = 2, ClockTime = 17.6, OutdoorAmbient = Color3.fromRGB(120, 100, 160) },
 	[3] = { Brightness = 2.2, ClockTime = 17, OutdoorAmbient = Color3.fromRGB(170, 100, 90) },
-	[4] = { Brightness = 1, ClockTime = 20, OutdoorAmbient = Color3.fromRGB(90, 90, 110) },
+	[4] = { Brightness = 2, ClockTime = 18, OutdoorAmbient = Color3.fromRGB(130, 130, 150) }, -- boss: dusk, readable
 }
 local function updateLighting()
 	local goal = MOODS[math.min(tower.Value, 4)] or normalLight

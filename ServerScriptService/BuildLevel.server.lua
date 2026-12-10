@@ -74,8 +74,11 @@ local function addLight(p, color, range)
 end
 
 local function dim(color)
-	return color:Lerp(Color3.new(0, 0, 0), 0.55)
+	return color:Lerp(Color3.new(0, 0, 0), 0.35) -- lighter than before so platforms read against the sky
 end
+
+-- One danger colour for everything that can send you back: lasers, vanishing tiles, falling platforms
+local DANGER = Color3.fromRGB(255, 35, 35)
 
 -- Mechanics -----------------------------------------------------------------
 local conveyors = {}
@@ -172,7 +175,7 @@ local function makeLaser(p, plat, speed, g, safe, parent)
 	bar.Name = p.Name .. "_Laser"
 	bar.Anchored, bar.CanCollide = true, false
 	bar.Size = Vector3.new(0.6, 0.6, across + 1)
-	bar.Color, bar.Material = Color3.fromRGB(255, 30, 30), Enum.Material.Neon
+	bar.Color, bar.Material = DANGER, Enum.Material.Neon
 	bar.CFrame = look.Rotation + a
 	bar:SetAttribute("Laser", true)
 	bar:SetAttribute("Level", g)
@@ -323,7 +326,8 @@ if #checkpoints:GetChildren() == 0 then
 	end
 
 	for g, level in ipairs(Levels) do
-		local theme = level.Theme
+		-- each level in a tower gets its own shade so neighbouring stages don't blur together
+		local theme = level.Theme:Lerp(Color3.new(1, 1, 1), ((level.LevelIndex - 1) % 3) * 0.18)
 		local P = level.Params or {}
 		for _, plat in ipairs(level.Platforms) do
 			local name = ("T%dL%d_%s%d"):format(level.TowerIndex, level.LevelIndex, plat.Kind, plat.Index)
@@ -337,6 +341,7 @@ if #checkpoints:GetChildren() == 0 then
 			if kind == "conv" then
 				makeConveyor(p, plat.Dir, P.Conv or 8)
 			elseif kind == "tile" then
+				p.Color = DANGER
 				makeDisappearing(p, (plat.Index - 1) * (P.Phase or 0.4))
 			elseif kind == "rot" then
 				makeRotating(p, P.Rot or 60)
@@ -350,7 +355,7 @@ if #checkpoints:GetChildren() == 0 then
 				makeSlide(p, right, P.Amp or 3, P.Time or 3, plat.Index * 0.7)
 				if level.Safe then makeNet(plat, P.Amp or 3, theme, course, g) end
 			elseif kind == "fall" then
-				p.Color = Color3.fromRGB(255, 90, 40)
+				p.Color = DANGER
 				makeFalling(p)
 				if level.Safe then makeNet(plat, 0, theme, course, g) end
 			elseif kind == "laser" then

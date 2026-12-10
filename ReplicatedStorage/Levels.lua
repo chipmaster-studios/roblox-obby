@@ -23,7 +23,7 @@ local towerStory = Story.Towers or {}
 local TOWER_COLORS = {
 	Color3.fromRGB(0, 140, 255),  -- Tower 1: blue
 	Color3.fromRGB(160, 60, 255), -- Tower 2: purple
-	Color3.fromRGB(255, 40, 60),  -- Tower 3: red
+	Color3.fromRGB(255, 120, 30), -- Tower 3: hot orange (pure red is reserved for hazards)
 }
 local BOSS_DARK = Color3.fromRGB(20, 20, 25)
 local BOSS_NEON = Color3.fromRGB(118, 255, 3)
