@@ -12,8 +12,8 @@
 -- Safe (teach mode: hazards send you back to the level start instead of killing), SafeReturn
 -- (CFrame), Color (theme), CP (checkpoint index).
 --
--- Rules every module follows: all parts anchored server-side (the spinning bar is the one
--- exception: the spinning bar's invisible hitbox is welded to the anchored bar). Plain Parts only (CollisionFidelity applies to meshes/unions, so there is none to set).
+-- Rules every module follows: all parts anchored server-side (exceptions: the spinning bar's
+-- invisible hitbox, welded to the anchored bar, and pushable_block, which is meant to be pushed). Plain Parts only (CollisionFidelity applies to meshes/unions, so there is none to set).
 -- Lethal parts are bright red neon (DANGER). Every timed hazard flashes/jitters for 0.5 s first.
 -- Gaps stay inside jump physics: flat/up to +2 <= 7 studs, +3 <= 6 studs.
 
@@ -683,64 +683,6 @@ local function running(m, fn)
 	end)
 end
 
--- pendulum_crescendo: one platform; swing amplitude ramps 25 -> 65 deg, then 65-75 deg LETHAL
--- (red neon) for the last second, snaps back. Pivot glows brighter as amplitude grows.
-def("pendulum_crescendo", "TIMING", 4,
-	{ Width = 6, Gap = 4, ArmLength = 10, SafeAmplitude = 25, PeakAmplitude = 65, RampSeconds = 3, LethalSeconds = 1, Period = 2 },
-	function(p) return { Length = 30, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
-	function(m, o, p)
-		local w = width(p, 6)
-		slab(m, o, 0, 6, 0, w, { Color = p.Color })
-		exitPad(m, o, 30, 0, w, p)
-		local L = p.ArmLength
-		local update, plat, light = pendulum(m, at(o, 15, L + 0.5, 0), L, o.LookVector, Vector3.new(w, 1, 4), Color3.fromRGB(120, 120, 130))
-		local base = plat.Color
-		local SAFE_T, RAMP, LETHAL = 2, p.RampSeconds, p.LethalSeconds
-		local cycle = SAFE_T + RAMP + LETHAL
-		local lethalNow = false
-		plat.Touched:Connect(function(hit)
-			local c = charOf(hit)
-			if c and lethalNow then hurt(c, p) end
-		end)
-		running(m, function(t, dt)
-			local tau = t % cycle
-			local amp
-			if tau < SAFE_T then
-				amp = p.SafeAmplitude
-			elseif tau < SAFE_T + RAMP then
-				amp = p.SafeAmplitude + (p.PeakAmplitude - p.SafeAmplitude) * (tau - SAFE_T) / RAMP
-			else
-				amp = p.PeakAmplitude + 10 * (tau - SAFE_T - RAMP) / LETHAL
-			end
-			local wasLethal = lethalNow
-			lethalNow = tau >= SAFE_T + RAMP
-			local warning = (not lethalNow) and tau >= SAFE_T + RAMP - 0.5 -- 0.5 s flash before lethal
-			if lethalNow then
-				plat.Color, plat.Material = DANGER, Enum.Material.Neon
-			elseif warning then
-				plat.Color = (math.floor(tau * 10) % 2 == 0) and FLASH or DANGER
-				plat.Material = Enum.Material.Neon
-			else
-				plat.Color, plat.Material = base, Enum.Material.Metal
-			end
-			light.Brightness = 0.5 + 4 * (amp - p.SafeAmplitude) / (p.PeakAmplitude + 10 - p.SafeAmplitude)
-			update(math.rad(amp) * math.sin(2 * math.pi * t / p.Period), dt)
-			if lethalNow then -- standing riders don't re-fire Touched: check positions too
-				for _, plr in ipairs(Players:GetPlayers()) do
-					local c = plr.Character
-					local root = c and c:FindFirstChild("HumanoidRootPart")
-					if root then
-						local rel = plat.CFrame:PointToObjectSpace(root.Position)
-						if math.abs(rel.X) < plat.Size.X / 2 + 0.5 and math.abs(rel.Z) < plat.Size.Z / 2 + 0.5 and rel.Y > 0 and rel.Y < 4.5 then
-							hurt(c, p)
-						end
-					end
-				end
-			end
-			if wasLethal and not lethalNow then plat.Color = base end
-		end)
-	end)
-
 -- pendulum_chain: 3-5 pendulums across a gap, same period, each 0.35 s behind the last
 -- (a travelling wave). Hop at each crest; an orb under each platform brightens at its crest.
 def("pendulum_chain", "TIMING", 4,
@@ -800,9 +742,337 @@ def("pendulum_drift", "TIMING", 5,
 		end)
 	end)
 
--- crescendo and drift have no safe teaching mode (spec: TeachSafe false)
-Lib.pendulum_crescendo.TeachSafe = false
+-- drift has no safe teaching mode (spec: TeachSafe false)
 Lib.pendulum_drift.TeachSafe = false
+
+---------------------------------------------------------------------------
+-- NEW AXES: CHASE, ENVIRONMENT, PHYSICS, MEMORY, VISION
+-- Region effects that act on a player's own character (wind, low gravity, sticky, bounce,
+-- darkness) run in the ZoneEffects LocalScript: the client owns its character's physics, so a
+-- server-side force would lag or fight it. The server builds the regions, tags them and sets
+-- attributes; everything about WHERE and HOW STRONG is fixed server-side.
+---------------------------------------------------------------------------
+local CollectionService = game:GetService("CollectionService")
+
+local function region(m, cf, size, tag, attrs)
+	local r = P(m, { Name = tag .. "Region", Size = size, CFrame = cf, Transparency = 1,
+		CanCollide = false, CanTouch = false, CanQuery = false })
+	for k, v in pairs(attrs or {}) do r:SetAttribute(k, v) end
+	CollectionService:AddTag(r, tag)
+	return r
+end
+
+local function playersIn(cf, size)
+	local out = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+		local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+		if root and hum and hum.Health > 0 then
+			local rel = cf:PointToObjectSpace(root.Position)
+			if math.abs(rel.X) <= size.X / 2 and math.abs(rel.Y) <= size.Y / 2 and math.abs(rel.Z) <= size.Z / 2 then
+				table.insert(out, plr)
+			end
+		end
+	end
+	return out
+end
+
+-- Calls fn() whenever a player dies inside the box (used to reset per-level props).
+local function onDeathIn(m, cf, size, fn)
+	local function hook(plr)
+		plr.CharacterAdded:Connect(function(c)
+			local hum = c:WaitForChild("Humanoid", 10)
+			if not hum then return end
+			hum.Died:Connect(function()
+				local root = c:FindFirstChild("HumanoidRootPart")
+				if root and m.Parent then
+					local rel = cf:PointToObjectSpace(root.Position)
+					if math.abs(rel.X) <= size.X / 2 and math.abs(rel.Z) <= size.Z / 2 then fn() end
+				end
+			end)
+		end)
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do hook(plr) end
+	Players.PlayerAdded:Connect(hook)
+end
+
+-- rising_lava (CHASE): a 5-step climb over a lava floor. While a player is in the section the
+-- lava rises 1 stud/s (0.6 in teach mode). It flashes for 0.5 s before it starts rising, pauses
+-- 0.5 s when anyone reaches a step pad (each step acts as a mini-checkpoint), and resets to its
+-- base height when the section is empty or someone in it dies (they respawn at their checkpoint).
+def("rising_lava", "CHASE", 4, { Width = 8, Gap = 4, Rate = 1 },
+	function(p) return { Length = 42, Rise = 15, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		for i = 1, 5 do -- steps: 4 forward, 3 up each (inside jump limits)
+			local step = slab(m, o, 6 + (i - 1) * 6 + 2, 6 + i * 6, 3 * i, w, { Name = "LavaStep", Color = p.Color })
+			step.Touched:Connect(function(hit)
+				if charOf(hit) then step:SetAttribute("PausedUntil", os.clock() + 0.5) end
+			end)
+		end
+		exitPad(m, o, 42, 15, w, p)
+		local BASE = -4
+		local lava = P(m, { Name = "Lava", Size = Vector3.new(w + 6, 1, 38), CFrame = at(o, 21, BASE, 0),
+			Color = DANGER, Material = Enum.Material.Neon, CanCollide = false })
+		lethal(lava, p)
+		local boxCF, boxSize = at(o, 21, 10, 0), Vector3.new(w + 10, 40, 44)
+		local h, active = BASE, false
+		local function reset()
+			h, active = BASE, false
+			lava.CFrame = at(o, 21, BASE, 0)
+		end
+		onDeathIn(m, boxCF, boxSize, reset)
+		local rate = (p.Rate or 1) * (p.Safe and 0.6 or 1)
+		loop(m, function()
+			local dt = RunService.Heartbeat:Wait()
+			local inside = #playersIn(boxCF, boxSize) > 0
+			if not inside then
+				if active or h ~= BASE then reset() end
+				return
+			end
+			if not active then
+				warn05(lava, false) -- 0.5 s warning before it starts to rise
+				active = true
+				return
+			end
+			for _, d in ipairs(m:GetChildren()) do
+				if d.Name == "LavaStep" and (d:GetAttribute("PausedUntil") or 0) > os.clock() then return end
+			end
+			h = math.min(h + rate * dt, 14)
+			lava.CFrame = at(o, 21, h, 0)
+			-- standing in it doesn't re-fire Touched: check by position too
+			for _, plr in ipairs(Players:GetPlayers()) do
+				local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+				if root then
+					local rel = lava.CFrame:PointToObjectSpace(root.Position)
+					if math.abs(rel.X) < lava.Size.X / 2 and math.abs(rel.Z) < lava.Size.Z / 2 and rel.Y < 3 then
+						hurt(plr.Character, p)
+					end
+				end
+			end
+		end)
+	end)
+
+-- wind_zone (ENVIRONMENT): a long walkway inside a wind region pushing sideways (direction fixed
+-- per level by params.WindSide = 1 or -1). Floating particles drift with the wind.
+def("wind_zone", "ENVIRONMENT", 2, { Width = 8, Gap = 4, Strength = 30, WindSide = 1 },
+	function(p) return { Length = 30, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = math.max(width(p, 6), 6)
+		slab(m, o, 0, 30, 0, w, { Color = p.Color })
+		exitPad(m, o, 30, 0, w, p)
+		local dir = o.RightVector * (p.WindSide or 1)
+		local strength = (p.Strength or 30) * (p.Safe and 0.6 or 1)
+		local r = region(m, at(o, 15, 5, 0), Vector3.new(w + 8, 10, 18), "WindZone",
+			{ WindDir = dir, Strength = strength })
+		local att = Instance.new("Attachment", r)
+		local fx = Instance.new("ParticleEmitter")
+		fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		fx.Rate, fx.Lifetime = 25, NumberRange.new(1.5, 2.5)
+		fx.Speed = NumberRange.new(0)
+		fx.Acceleration = dir * 18
+		fx.Size = NumberSequence.new(0.3)
+		fx.Transparency = NumberSequence.new(0.4)
+		fx.Color = ColorSequence.new(Color3.fromRGB(200, 240, 255))
+		fx.Shape = Enum.ParticleEmitterShape.Box
+		fx.Parent = r
+	end)
+
+-- low_gravity (ENVIRONMENT): a 12-stud ledge you can only reach inside the blue region, where the
+-- client halves gravity and multiplies jump power by 1.6 (restored on exit) and tints the screen.
+def("low_gravity", "ENVIRONMENT", 2, { Width = 8, Gap = 4 },
+	function(p) return { Length = 26, Rise = 12, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 14, 0, w, { Color = p.Color })
+		P(m, { Name = "Ledge", Size = Vector3.new(w, 12, 6), CFrame = at(o, 17, 6, 0), Color = p.Color })
+		exitPad(m, o, 26, 12, w, p)
+		local r = region(m, at(o, 12, 9, 0), Vector3.new(w + 4, 22, 18), "LowGravity", {})
+		r.Transparency, r.Color, r.Material = 0.85, Color3.fromRGB(90, 160, 255), Enum.Material.ForceField
+	end)
+
+-- pushable_block (PHYSICS): a 10-stud wall you can't jump; push the 5-stud block against it and
+-- climb. The block is the only unanchored part in the library. It resets when someone dies in
+-- the section or it falls off.
+def("pushable_block", "PHYSICS", 2, { Width = 10, Gap = 4 },
+	function(p) return { Length = 30, Rise = 10, MinRise = 0, ExitWidth = width(p, 8) } end,
+	function(m, o, p)
+		local w = width(p, 10)
+		slab(m, o, 0, 20, 0, w, { Color = p.Color })
+		P(m, { Name = "Wall", Size = Vector3.new(w, 10, 4), CFrame = at(o, 22, 5, 0), Color = p.Color })
+		exitPad(m, o, 30, 10, w, p)
+		local home = at(o, 8, 2.5, 0)
+		local block = P(m, { Name = "PushBlock", Size = Vector3.new(5, 5, 5), CFrame = home,
+			Color = Color3.fromRGB(230, 180, 60), Material = Enum.Material.WoodPlanks, Anchored = false,
+			CustomPhysicalProperties = PhysicalProperties.new(0.4, 0.3, 0) })
+		local function reset()
+			block.AssemblyLinearVelocity, block.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+			block.CFrame = home
+		end
+		onDeathIn(m, at(o, 15, 5, 0), Vector3.new(w + 10, 30, 34), reset)
+		loop(m, function()
+			task.wait(1)
+			if (block.Position - home.Position).Magnitude > 40 then reset() end
+		end)
+	end)
+
+-- bouncy_surface (PHYSICS): drop from a high ledge onto a bounce pad; the client converts your
+-- fall speed into an upward launch (faster fall = higher bounce), carrying you to a high exit.
+def("bouncy_surface", "PHYSICS", 2, { Width = 8, Gap = 4 },
+	function(p) return { Length = 30, Rise = 6, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		slab(m, o, 6, 8, 4, w, { Name = "LedgeStep", Color = p.Color })
+		slab(m, o, 8, 12, 8, w, { Name = "DropLedge", Color = p.Color })
+		local pad = slab(m, o, 13, 21, -6, w + 2, { Name = "Bouncy", Color = Color3.fromRGB(255, 90, 200),
+			Material = Enum.Material.SmoothPlastic })
+		pad.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.3, 1, 1, 1)
+		CollectionService:AddTag(pad, "Bouncy")
+		exitPad(m, o, 30, 6, w, p)
+		slab(m, o, 21, 24, 6, w, { Name = "Lip", Color = p.Color })
+	end)
+
+-- sticky_floor (PHYSICS): a patch with friction 1.0 where your jump power is halved (client), so
+-- you walk off the far side instead of jumping. The patch ends flush with the next platform.
+def("sticky_floor", "PHYSICS", 1, { Width = 8, Gap = 4 },
+	function(p) return { Length = 24, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 4, 0, w, { Color = p.Color })
+		local goo = slab(m, o, 4, 18, 0, w, { Name = "Sticky", Color = Color3.fromRGB(150, 220, 60),
+			Material = Enum.Material.Sand })
+		goo.CustomPhysicalProperties = PhysicalProperties.new(1, 1, 0, 100, 1)
+		CollectionService:AddTag(goo, "Sticky")
+		-- low beams over the patch: you can't jump them with half jump power, so you walk under
+		for i = 0, 1 do
+			P(m, { Name = "Beam", Size = Vector3.new(w, 1, 1), CFrame = at(o, 8 + i * 5, 6, 0), Color = Color3.fromRGB(80, 80, 90) })
+		end
+		exitPad(m, o, 24, 0, w, p)
+	end)
+
+-- button_sequence (MEMORY): 3 buttons; the order flashes when someone steps on the start pad
+-- (once per approach). Pressing them in that order opens the gate for everyone for 8 s; a wrong
+-- press flashes red and resets to the first button. The order is fixed per level (params.Order).
+def("button_sequence", "MEMORY", 2, { Width = 12, Gap = 4, Order = { 2, 3, 1 } },
+	function(p) return { Length = 26, Rise = 0, MinRise = 0, ExitWidth = width(p, 8) } end,
+	function(m, o, p)
+		local w = math.max(width(p, 12), 12)
+		slab(m, o, 0, 18, 0, w, { Color = p.Color })
+		local start = slab(m, o, 0, 4, 0.05, w, { Name = "ShowPad", Color = Color3.fromRGB(255, 255, 255),
+			Material = Enum.Material.Neon, Transparency = 0.6 })
+		local COLORS = { Color3.fromRGB(60, 140, 255), Color3.fromRGB(255, 220, 40), Color3.fromRGB(200, 80, 255) }
+		local buttons = {}
+		for i = 1, 3 do
+			buttons[i] = P(m, { Name = "SeqButton" .. i, Size = Vector3.new(2.5, 0.6, 2.5),
+				CFrame = at(o, 11, 0.3, (i - 2) * 4), Color = COLORS[i], Material = Enum.Material.SmoothPlastic })
+		end
+		local gate = P(m, { Name = "Gate", Size = Vector3.new(w, 8, 1), CFrame = at(o, 18.5, 4, 0),
+			Color = Color3.fromRGB(255, 150, 40), Material = Enum.Material.ForceField })
+		slab(m, o, 19, 26, 0, w, { Name = "Exit", Color = p.Color })
+		local order = p.Order or { 2, 3, 1 }
+		local step, showing, lastShow, openUntil = 1, false, 0, 0
+		local function show()
+			if showing then return end
+			showing = true
+			task.wait(0.4)
+			for _, idx in ipairs(order) do
+				local b = buttons[idx]
+				b.Material, b.Size = Enum.Material.Neon, Vector3.new(3, 1.2, 3)
+				task.wait(0.6)
+				b.Material, b.Size = Enum.Material.SmoothPlastic, Vector3.new(2.5, 0.6, 2.5)
+				task.wait(0.25)
+			end
+			showing = false
+		end
+		start.Touched:Connect(function(hit)
+			if charOf(hit) and os.clock() - lastShow > 8 then
+				lastShow = os.clock()
+				task.spawn(show)
+			end
+		end)
+		for i, b in ipairs(buttons) do
+			local db = 0
+			b.Touched:Connect(function(hit)
+				if not charOf(hit) or showing or os.clock() < db or os.clock() < openUntil then return end
+				db = os.clock() + 0.6
+				if order[step] == i then
+					b.Material = Enum.Material.Neon
+					step += 1
+					if step > 3 then
+						step = 1
+						openUntil = os.clock() + 8
+						gate.CanCollide, gate.Transparency = false, 0.85
+						task.delay(7.5, function()
+							warn05(gate, false)
+							gate.CanCollide, gate.Transparency = true, 0
+							for _, bb in ipairs(buttons) do bb.Material = Enum.Material.SmoothPlastic end
+						end)
+					end
+				else
+					step = 1
+					for _, bb in ipairs(buttons) do
+						bb.Material, bb.Color = Enum.Material.Neon, DANGER
+					end
+					task.wait(0.5)
+					for k, bb in ipairs(buttons) do
+						bb.Material, bb.Color = Enum.Material.SmoothPlastic, COLORS[k]
+					end
+				end
+			end)
+		end
+	end)
+
+-- darkness_zone (VISION): a winding stepping-stone path in a darkness region. Inside, the client
+-- blacks out lighting and adds close fog, so you see ~15 studs. Touch the lamp post at the entry
+-- to switch on the light every character carries (the server adds it, off, on spawn).
+local lampHooked = false
+local function hookLamps()
+	if lampHooked then return end
+	lampHooked = true
+	local function give(c)
+		local root = c:WaitForChild("HumanoidRootPart", 10)
+		if root and not root:FindFirstChild("CarryLight") then
+			local l = Instance.new("PointLight")
+			l.Name, l.Range, l.Brightness, l.Enabled = "CarryLight", 15, 2, false
+			l.Color = Color3.fromRGB(255, 230, 180)
+			l.Parent = root
+		end
+	end
+	local function hook(plr)
+		plr.CharacterAdded:Connect(give)
+		if plr.Character then task.spawn(give, plr.Character) end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do hook(plr) end
+	Players.PlayerAdded:Connect(hook)
+end
+def("darkness_zone", "VISION", 4, { Width = 8, Gap = 4 },
+	function(p) return { Length = 44, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		hookLamps()
+		local w = width(p, 6)
+		slab(m, o, 0, 8, 0, w, { Color = p.Color })
+		local post = P(m, { Name = "LampPost", Size = Vector3.new(1.5, 5, 1.5), CFrame = at(o, 4, 2.5, w / 2 - 1),
+			Color = Color3.fromRGB(255, 220, 120), Material = Enum.Material.Neon })
+		local pl = Instance.new("PointLight", post)
+		pl.Range, pl.Brightness = 12, 1.5
+		post.Touched:Connect(function(hit)
+			local c = charOf(hit)
+			local l = c and c:FindFirstChild("HumanoidRootPart") and c.HumanoidRootPart:FindFirstChild("CarryLight")
+			if l then l.Enabled = true end
+		end)
+		local stones = p.Safe and 4 or 6
+		local gap = math.min(p.Gap or 4, 4)
+		local span = (36 - 2) / stones
+		for i = 1, stones do
+			local side = ((i % 2 == 0) and 1 or -1) * (p.Safe and 1 or 2)
+			P(m, { Name = "Stone", Size = Vector3.new(4, 1, math.max(3, span - gap)),
+				CFrame = at(o, 8 + (i - 0.5) * span, -0.5, side), Color = Color3.fromRGB(140, 150, 170) })
+		end
+		exitPad(m, o, 44, 0, w, p)
+		region(m, at(o, 22, 6, 0), Vector3.new(w + 16, 30, 36), "Darkness", {})
+	end)
 
 Lib.Entries = entries
 return Lib
