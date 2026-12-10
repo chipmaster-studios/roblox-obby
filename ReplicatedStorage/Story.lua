@@ -3,9 +3,9 @@
 
 return {
 	Towers = {
-		"Tower 1: The Chipmaster has stolen the city's light, so start climbing.",
-		"Tower 2: The tower fights back now, so time every jump.",
-		"Tower 3: One mistake here sends you back to the bottom of this tower.",
+		"Floor 1: Factory. The Chipmaster has stolen the city's light, so start climbing.",
+		"Floor 1: Server Room. The tower fights back now, so time every jump.",
+		"Floor 1: Core. One mistake here sends you back to the start of this section.",
 	},
 	Boss = "The Chipmaster's mouth is shut tight. Reach the last tile and it opens.",
 	Finale = "You made it into the mouth of the machine. The city's lights are yours again.",

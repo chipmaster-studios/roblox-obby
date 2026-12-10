@@ -226,18 +226,20 @@ local function setupPlayer(player)
 	local screen = getScreen(player)
 	if screen and not screen:FindFirstChild("TowerLabel") then
 		local towerLabel = label(screen, "TowerLabel", UDim2.new(0.3, 0, 0.06, 0), UDim2.new(0.35, 0, 0.01, 0), 0.5)
-		local levelLabel = label(screen, "LevelLabel", UDim2.new(0.14, 0, 0.035, 0), UDim2.new(0.43, 0, 0.07, 0), 0.6)
+		local levelLabel = label(screen, "LevelLabel", UDim2.new(0.2, 0, 0.035, 0), UDim2.new(0.4, 0, 0.07, 0), 0.6)
 		local coinLabel = label(screen, "CoinLabel", UDim2.new(0.16, 0, 0.045, 0), UDim2.new(0.02, 0, 0.12, 0), 0.5)
 		coinLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
 		local function refresh()
 			local t = tower.Value
 			local level = player:GetAttribute("Level") or 1
+			-- The 3 towers are sections of Floor 1 (of 10 planned floors)
+			local SECTIONS = { "Factory", "Server Room", "Core" }
 			if t > TOWERS then
-				towerLabel.Text = "THE CHIPMASTER"
-				levelLabel.Text = "Final run"
+				towerLabel.Text = "Floor 1: The Chipmaster"
+				levelLabel.Text = "Floor 1 / 10 · Final run"
 			else
-				towerLabel.Text = ("Tower %d / %d"):format(t, TOWERS)
-				levelLabel.Text = ("Level %d"):format((level - 1) % PER_TOWER + 1)
+				towerLabel.Text = ("Floor 1: %s"):format(SECTIONS[t] or "")
+				levelLabel.Text = ("Floor 1 / 10 · Level %d"):format((level - 1) % PER_TOWER + 1)
 			end
 			coinLabel.Text = ("Coins: %d / %d"):format(coinCount.Value, TOTAL_COINS)
 		end

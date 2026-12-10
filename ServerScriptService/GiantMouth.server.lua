@@ -183,14 +183,14 @@ trigger.Touched:Connect(function(hit)
 		panel.Font = Enum.Font.GothamBlack
 		panel.TextScaled = true
 		panel.TextWrapped = true
-		panel.Text = ("YOU BEAT THE CHIPMASTER!\nTime: %d:%02d\nCoins: %d / %d\n\nThe city's lights are yours again."):format(seconds // 60, seconds % 60, coinsNow, total)
+		panel.Text = ("YOU BEAT THE CHIPMASTER!\nTime: %d:%02d\nCoins: %d / %d\n\nFloor 1 cleared — Floor 2 coming."):format(seconds // 60, seconds % 60, coinsNow, total)
 		panel.Parent = screen
 		screen.Parent = playerGui
 		task.delay(8, function() screen:Destroy() end)
 	end
 
 	-- Banner for everyone (replaces the deprecated Message object)
-	local text = player.DisplayName .. " jumped into THE CHIPMASTER's mouth and won!"
+	local text = player.DisplayName .. " cleared Floor 1! Floor 2 coming."
 	for _, p in ipairs(Players:GetPlayers()) do
 		local gui = p:FindFirstChildOfClass("PlayerGui")
 		if gui then
