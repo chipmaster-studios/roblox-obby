@@ -1,6 +1,11 @@
--- MovingPlatform (Script) -> optional: put inside an Anchored Part to make it slide back and forth
+-- MovingPlatform (Script) -> optional: put inside a Part to make it slide back and forth
 local TweenService = game:GetService("TweenService")
+
 local part = script.Parent
+if not part:IsA("BasePart") then
+	warn("[MovingPlatform] Parent '" .. part:GetFullName() .. "' is not a Part. Put this Script inside a platform Part.")
+	return
+end
 part.Anchored = true
 
 local DISTANCE = 20   -- studs to move

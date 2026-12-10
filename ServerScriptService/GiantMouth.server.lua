@@ -10,7 +10,16 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local spot = Workspace:WaitForChild("ChipmasterSpot")
+-- Startup guard: BuildLevel creates the spot, so give it a few seconds
+local spot = Workspace:WaitForChild("ChipmasterSpot", 10)
+if not spot or not spot:IsA("BasePart") then
+	warn("[GiantMouth] Missing Workspace Part 'ChipmasterSpot'. The Chipmaster was not built.")
+	return
+end
+local old = Workspace:FindFirstChild("Chipmaster")
+if old then
+	old:Destroy() -- never build two
+end
 spot.Transparency = 1
 spot.CanCollide = false
 local base = spot.CFrame
@@ -125,9 +134,27 @@ trigger.Touched:Connect(function(hit)
 		stats.Coins.Value += 100
 	end
 
-	local msg = Instance.new("Message")
-	msg.Text = player.DisplayName .. " got eaten by THE CHIPMASTER with their whole squad! (+100 coins)"
-	msg.Parent = Workspace
-	task.delay(4, function() msg:Destroy() end)
+	-- Banner for everyone (replaces the deprecated Message object)
+	local text = player.DisplayName .. " got eaten by THE CHIPMASTER with their whole squad! (+100 coins)"
+	for _, p in ipairs(Players:GetPlayers()) do
+		local gui = p:FindFirstChildOfClass("PlayerGui")
+		if gui then
+			local screen = Instance.new("ScreenGui")
+			screen.Name = "ChipmasterWin"
+			screen.ResetOnSpawn = false
+			local banner = Instance.new("TextLabel")
+			banner.Size = UDim2.new(0.8, 0, 0, 60)
+			banner.Position = UDim2.new(0.1, 0, 0.15, 0)
+			banner.BackgroundColor3 = Color3.new(0, 0, 0)
+			banner.BackgroundTransparency = 0.3
+			banner.TextColor3 = Color3.fromRGB(118, 255, 3)
+			banner.Font = Enum.Font.GothamBlack
+			banner.TextScaled = true
+			banner.Text = text
+			banner.Parent = screen
+			screen.Parent = gui
+			task.delay(4, function() screen:Destroy() end)
+		end
+	end
 	task.delay(5, function() winners[player] = nil end)
 end)

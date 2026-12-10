@@ -7,9 +7,41 @@ local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
-local templates = ServerStorage:WaitForChild("Companions")
+-- Startup guard: BuildLevel creates the folder, so give it a few seconds
+local templates = ServerStorage:WaitForChild("Companions", 10)
+if not templates then
+	warn("[Companions] Missing ServerStorage folder 'Companions'. Companions disabled.")
+	return
+end
+if #templates:GetChildren() == 0 then
+	warn("[Companions] ServerStorage.Companions is empty. Add rigs named '1', '2', '3'... (see PRE-FLIGHT.md).")
+end
 
 local squads = {} -- player -> list of companion models
+
+local PhysicsService = game:GetService("PhysicsService")
+local COMPANION_GROUP = "Companions"
+local PLAYER_GROUP = "Players"
+for _, group in ipairs({ COMPANION_GROUP, PLAYER_GROUP }) do
+	if not PhysicsService:IsCollisionGroupRegistered(group) then
+		PhysicsService:RegisterCollisionGroup(group)
+	end
+end
+PhysicsService:CollisionGroupSetCollidable(COMPANION_GROUP, PLAYER_GROUP, false)
+PhysicsService:CollisionGroupSetCollidable(COMPANION_GROUP, COMPANION_GROUP, false)
+
+local function setPlayerGroup(character)
+	for _, part in ipairs(character:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CollisionGroup = PLAYER_GROUP
+		end
+	end
+	character.DescendantAdded:Connect(function(part)
+		if part:IsA("BasePart") then
+			part.CollisionGroup = PLAYER_GROUP
+		end
+	end)
+end
 
 local function clearSquad(player)
 	for _, model in ipairs(squads[player] or {}) do
@@ -23,19 +55,28 @@ local function spawnCompanion(player, number)
 	local character = player.Character
 	if not template or not character or not character:FindFirstChild("HumanoidRootPart") then return end
 
+	template.Archivable = true -- Clone() returns nil if this is off
 	local model = template:Clone()
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if not root or not model:FindFirstChildOfClass("Humanoid") then
+		warn("[Companions] Rig '" .. template.Name .. "' needs a Humanoid and a HumanoidRootPart. Skipped.")
+		if model then model:Destroy() end
+		return
+	end
 	model.Name = player.Name .. "_Companion" .. number
-	local root = model:FindFirstChild("HumanoidRootPart")
-	if not root then return end
 	model:PivotTo(character.HumanoidRootPart.CFrame * CFrame.new(3, 0, 3))
 	model.Parent = Workspace
 
-	-- Companions don't collide with players, so they never block a jump
+	-- Companions don't collide with players or each other, so they never block a jump.
+	-- (Turning CanCollide off instead would make them fall through the floor.)
 	for _, part in ipairs(model:GetDescendants()) do
 		if part:IsA("BasePart") then
-			part.CanCollide = false
-			part:SetNetworkOwner(player)
+			part.CollisionGroup = COMPANION_GROUP
+			part.Anchored = false -- anchored rigs can't walk
 		end
+	end
+	if root:CanSetNetworkOwnership() then
+		root:SetNetworkOwner(nil) -- the server moves them, so the server owns them
 	end
 
 	table.insert(squads[player], model)
@@ -43,25 +84,40 @@ end
 
 local function rebuildSquad(player)
 	clearSquad(player)
-	local stage = player.leaderstats.Stage.Value
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then return end
+	local stage = stats.Stage.Value
 	for i = 1, stage - 1 do -- stage 1 = no companions yet
 		spawnCompanion(player, i)
 	end
 end
 
-Players.PlayerAdded:Connect(function(player)
+local function setupPlayer(player)
 	squads[player] = {}
-	local stats = player:WaitForChild("leaderstats")
-	local stage = stats:WaitForChild("Stage")
+	local stats = player:WaitForChild("leaderstats", 15)
+	local stage = stats and stats:WaitForChild("Stage", 5)
+	if not stage then
+		warn("[Companions] '" .. player.Name .. "' has no leaderstats.Stage. Is GameManager running?")
+		return
+	end
 
 	stage.Changed:Connect(function()
 		rebuildSquad(player)
 	end)
-	player.CharacterAdded:Connect(function()
+	if player.Character then
+		setPlayerGroup(player.Character)
+	end
+	player.CharacterAdded:Connect(function(character)
+		setPlayerGroup(character)
 		task.wait(1)
 		rebuildSquad(player)
 	end)
-end)
+end
+
+Players.PlayerAdded:Connect(setupPlayer)
+for _, player in ipairs(Players:GetPlayers()) do -- players who joined before this script ran
+	task.spawn(setupPlayer, player)
+end
 
 Players.PlayerRemoving:Connect(function(player)
 	clearSquad(player)
