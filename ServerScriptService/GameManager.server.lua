@@ -338,6 +338,49 @@ forEachPart(course, function(p)
 	end)
 end)
 
+-- Lasers: touching the bar sends you back (Safe levels: to the level start; else the tower start).
+-- Checked by position every 0.05 s, because bars moved by tweens don't fire Touched reliably.
+local lasers = {}
+forEachPart(course, function(p)
+	if p:GetAttribute("Laser") then table.insert(lasers, p) end
+end)
+local zapped = {}
+local function zap(player, bar)
+	if zapped[player] and os.clock() - zapped[player] < 1 then return end
+	zapped[player] = os.clock()
+	local level = Levels[bar:GetAttribute("Level")]
+	local character = player.Character
+	if bar:GetAttribute("Safe") and level and level.StartPos and character then
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if root then root.AssemblyLinearVelocity = Vector3.zero end
+		character:PivotTo(CFrame.new(level.StartPos))
+	else
+		sendToCheckpoint(player)
+	end
+end
+task.spawn(function()
+	while true do
+		if #lasers > 0 then
+			for _, player in ipairs(Players:GetPlayers()) do
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				if root and humanoid and humanoid.Health > 0 then
+					for _, bar in ipairs(lasers) do
+						local rel = bar.CFrame:PointToObjectSpace(root.Position)
+						-- root sits ~3 studs above the feet; the bar is ~1.4 above the floor
+						if math.abs(rel.X) < 1.2 and rel.Y < 2 and rel.Y > -3.2 and math.abs(rel.Z) < bar.Size.Z / 2 then
+							zap(player, bar)
+							break
+						end
+					end
+				end
+			end
+		end
+		task.wait(0.05)
+	end
+end)
+Players.PlayerRemoving:Connect(function(player) zapped[player] = nil end)
+
 -- Coins: each coin counts once per player and never comes back -------------
 -- TowerClient hides coins you've collected (player attribute "Coin_<name>").
 forEachPart(coins, function(coin)

@@ -3,7 +3,8 @@
 --   1. Wall-jump: in the air next to a wall with attribute WallJump, press jump (Space / ButtonA / tap)
 --      to kick off it upward. Uses JumpRequest, so it works on keyboard, controller and touch.
 --   2. Hides coins this player has already collected (they never come back for you).
---   3. Darkens the lighting in the boss arena (Tower 4).
+--   3. Lighting mood per tower (server room dark, core red, boss arena night).
+--   6. Jump pads (attribute Launch) and wall-jump strips that glow as you get close.
 --   4. All coins collected -> the Chipmaster arena's neon accents turn gold for you.
 
 local Players = game:GetService("Players")
@@ -46,6 +47,45 @@ UserInputService.JumpRequest:Connect(function()
 		root.AssemblyLinearVelocity = Vector3.new(normal.X * WALL_PUSH, WALL_UP, normal.Z * WALL_PUSH)
 	end
 end)
+
+-- 1b. Jump pads (attribute Launch) and wall-strip glow -----------------------
+local courseFolder = Workspace:WaitForChild("Course", 15)
+if courseFolder then
+	local lastLaunch = 0
+	local strips = {}
+	local function hookPart(p)
+		if not p:IsA("BasePart") then return end
+		if p:GetAttribute("Launch") then
+			p.Touched:Connect(function(hit)
+				local character = player.Character
+				if not character or not hit:IsDescendantOf(character) then return end
+				local root = character:FindFirstChild("HumanoidRootPart")
+				if not root or os.clock() - lastLaunch < 0.4 then return end
+				lastLaunch = os.clock()
+				local v = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(v.X, p:GetAttribute("Launch"), v.Z)
+			end)
+		elseif p:GetAttribute("WallStrip") then
+			p.Transparency = 0.6
+			table.insert(strips, p)
+		end
+	end
+	for _, p in ipairs(courseFolder:GetChildren()) do hookPart(p) end
+	courseFolder.ChildAdded:Connect(hookPart)
+	-- wall-jump strips glow when you're within 14 studs, so you know where to kick
+	task.spawn(function()
+		while true do
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			for _, strip in ipairs(strips) do
+				local near = root and (root.Position - strip.Position).Magnitude < 14
+				strip.Transparency = near and 0 or 0.6
+				local light = strip:FindFirstChildOfClass("PointLight")
+				if light then light.Brightness = near and 4 or 0.5 end
+			end
+			task.wait(0.2)
+		end
+	end)
+end
 
 -- 2. Hide collected coins ---------------------------------------------------
 local coins = Workspace:WaitForChild("Coins", 15)
@@ -120,9 +160,15 @@ if not stats then return end
 local tower = stats:WaitForChild("Tower")
 local coinCount = stats:WaitForChild("Coins")
 
-local normalLight = { Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime }
+-- Per-tower mood: factory daylight, dark server room, red-hot core, night for the boss
+local normalLight = { Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime, OutdoorAmbient = Lighting.OutdoorAmbient }
+local MOODS = {
+	[2] = { Brightness = 1, ClockTime = 19, OutdoorAmbient = Color3.fromRGB(70, 50, 110) },
+	[3] = { Brightness = 1.5, ClockTime = 17.5, OutdoorAmbient = Color3.fromRGB(140, 60, 50) },
+	[4] = { Brightness = 0.3, ClockTime = 0, OutdoorAmbient = Color3.fromRGB(40, 40, 50) },
+}
 local function updateLighting()
-	local goal = (tower.Value >= 4) and { Brightness = 0.3, ClockTime = 0 } or normalLight
+	local goal = MOODS[math.min(tower.Value, 4)] or normalLight
 	TweenService:Create(Lighting, TweenInfo.new(2), goal):Play()
 end
 tower.Changed:Connect(updateLighting)

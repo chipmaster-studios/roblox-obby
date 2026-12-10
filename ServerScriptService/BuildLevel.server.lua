@@ -7,16 +7,16 @@
 --   Workspace.ChipmasterSpot
 -- Built only when Workspace.Checkpoints is empty, so a baked-in course is never touched.
 --
--- Core mechanics (one per level):
---   rotating_platform  plank spinning around its centre (TweenService, continuous)
---   conveyor_reverse   belt that flips direction every 3 seconds
---   disappearing_tile  visible -> warning flash -> gone -> back, 2 second cycle
---   narrow_beam        1-stud beam ending at a wall you must wall-jump (TowerClient handles the jump)
+-- Obstacles (see ReplicatedStorage.Levels for the list of kinds). Every dangerous one warns first:
+--   conveyors flash white 0.5 s before flipping, vanishing tiles and falling platforms jitter 0.5 s
+--   before they go, the laser floor flashes red 0.5 s before each sweep, and wall-jump strips glow
+--   as you get close (TowerClient). Jump pads launch on the client (TowerClient, attribute Launch).
 
 local Workspace = game:GetService("Workspace")
 local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 
 print("[BuildLevel] SCAFFOLD — bake-in after F5.")
 
@@ -99,37 +99,179 @@ local function makeConveyor(p, dir, speed)
 end
 
 local function makeDisappearing(p, phase)
-	local color = p.Color
+	local color, base = p.Color, p.CFrame
 	task.spawn(function()
 		task.wait(phase % 2)
 		while p.Parent do
-			-- 2 s cycle: visible 1.2 s, warning flash 0.4 s, gone 0.4 s
-			p.Transparency, p.CanCollide, p.Color = 0, true, color
-			task.wait(1.2)
-			for _ = 1, 2 do
-				p.Transparency, p.Color = 0.6, Color3.new(1, 1, 1)
-				task.wait(0.1)
-				p.Transparency, p.Color = 0, color
+			-- 2 s cycle: solid 1.1 s, jitter + flash 0.5 s (the warning), gone 0.4 s
+			p.Transparency, p.CanCollide, p.Color, p.CFrame = 0, true, color, base
+			task.wait(1.1)
+			for i = 1, 5 do
+				p.CFrame = base * CFrame.new((i % 2 == 0) and 0.15 or -0.15, 0, 0)
+				p.Color = (i % 2 == 0) and color or Color3.new(1, 1, 1)
 				task.wait(0.1)
 			end
+			p.CFrame = base
 			p.Transparency, p.CanCollide = 0.9, false
 			task.wait(0.4)
 		end
 	end)
 end
 
+-- Falling platform: land on it, it jitters 0.5 s (the warning), drops away for 2.5 s, comes back
+local function makeFalling(p)
+	local color, base, busy = p.Color, p.CFrame, false
+	p.Touched:Connect(function(hit)
+		if busy or not hit.Parent or not hit.Parent:FindFirstChildOfClass("Humanoid") then return end
+		busy = true
+		for i = 1, 5 do
+			p.CFrame = base * CFrame.new((i % 2 == 0) and 0.15 or -0.15, 0, (i % 2 == 0) and -0.15 or 0.15)
+			p.Color = (i % 2 == 0) and color or Color3.fromRGB(255, 120, 60)
+			task.wait(0.1)
+		end
+		p.CFrame, p.Color = base, color
+		p.Transparency, p.CanCollide = 0.85, false
+		task.wait(2.5)
+		p.Transparency, p.CanCollide = 0, true
+		busy = false
+	end)
+end
+
+-- Sliding platform: moves side to side; its velocity is set too, so players ride along
+local sliders = {}
+local function makeSlide(p, right, amp, period, phase)
+	table.insert(sliders, { Part = p, Base = p.CFrame, Right = right, Amp = amp, W = 2 * math.pi / period, Phase = phase })
+end
+
+-- Truss ladder on the near face of a tall block
+local function makeTruss(p, plat, parent)
+	local F = plat.Dir
+	local height = plat.Top - plat.PrevTop
+	local along = (F.Z ~= 0) and plat.Size.Z or plat.Size.X
+	local truss = Instance.new("TrussPart")
+	truss.Name = p.Name .. "_Truss"
+	truss.Anchored = true
+	truss.Size = Vector3.new(2, math.max(2, height), 2)
+	truss.CFrame = CFrame.new(Vector3.new(plat.Pos.X, plat.PrevTop + height / 2, plat.Pos.Z) - F * (along / 2 + 1))
+	truss.Color = Color3.fromRGB(200, 200, 210)
+	truss:SetAttribute("Level", p:GetAttribute("Level"))
+	truss.Parent = parent
+end
+
+-- Laser: a red bar sweeping along a wide platform, jump over it. Floor flashes red 0.5 s first.
+local function makeLaser(p, plat, speed, g, safe, parent)
+	local F = plat.Dir
+	local right = Vector3.new(F.Z, 0, -F.X)
+	local across = (F.Z ~= 0) and plat.Size.X or plat.Size.Z
+	local along = (F.Z ~= 0) and plat.Size.Z or plat.Size.X
+	local y = plat.Top + 1.4
+	local a = Vector3.new(plat.Pos.X, y, plat.Pos.Z) - F * (along / 2 - 1)
+	local b = Vector3.new(plat.Pos.X, y, plat.Pos.Z) + F * (along / 2 - 1)
+	local look = CFrame.lookAt(Vector3.zero, right)
+	local bar = Instance.new("Part")
+	bar.Name = p.Name .. "_Laser"
+	bar.Anchored, bar.CanCollide = true, false
+	bar.Size = Vector3.new(0.6, 0.6, across + 1)
+	bar.Color, bar.Material = Color3.fromRGB(255, 30, 30), Enum.Material.Neon
+	bar.CFrame = look.Rotation + a
+	bar:SetAttribute("Laser", true)
+	bar:SetAttribute("Level", g)
+	bar:SetAttribute("Safe", safe)
+	bar.Parent = parent
+	local floorColor = p.Color
+	task.spawn(function()
+		local to = b
+		while bar.Parent do
+			task.wait(0.7)
+			for _ = 1, 2 do -- warning: floor flashes red for 0.5 s
+				p.Color = Color3.fromRGB(255, 40, 40)
+				task.wait(0.15)
+				p.Color = floorColor
+				task.wait(0.1)
+			end
+			local t = TweenService:Create(bar, TweenInfo.new((along - 2) / speed, Enum.EasingStyle.Linear), { CFrame = look.Rotation + to })
+			t:Play()
+			t.Completed:Wait()
+			to = (to == b) and a or b
+		end
+	end)
+end
+
+-- Catch floor under slide/fall platforms in Safe levels: miss, land here, climb back
+local function makeNet(plat, amp, color, parent, g)
+	local F = plat.Dir
+	local across = ((F.Z ~= 0) and plat.Size.X or plat.Size.Z) + 2 * amp + 6
+	local along = ((F.Z ~= 0) and plat.Size.Z or plat.Size.X) + 2 * (plat.Gap or 2) + 2
+	part({ Name = "Net", Size = (F.Z ~= 0) and Vector3.new(across, 1, along) or Vector3.new(along, 1, across),
+		Position = plat.Pos - Vector3.new(0, 4, 0), Color = color, Material = Enum.Material.ForceField,
+		Parent = parent, Attributes = { Level = g } })
+end
+
+-- Theme decor beside each level (never on the path, never solid)
+local function addDecor(level, parent)
+	local plat = level.Platforms[1]
+	if not plat then return end
+	local F = plat.Dir
+	local right = Vector3.new(F.Z, 0, -F.X)
+	local across = (F.Z ~= 0) and plat.Size.X or plat.Size.Z
+	for _, side in ipairs({ -1, 1 }) do
+		local base = Vector3.new(plat.Pos.X, plat.Top, plat.Pos.Z) + right * side * (across / 2 + 4)
+		if level.TowerIndex == 1 then -- factory crates
+			for k = 0, 1 do
+				part({ Name = "Crate", Size = Vector3.new(3, 3, 3), Position = base + Vector3.new(0, 1.5 + 3 * k, 0) + F * k * 0.6,
+					Color = Color3.fromRGB(150, 110, 60), Material = Enum.Material.WoodPlanks, CanCollide = false, Parent = parent })
+			end
+		elseif level.TowerIndex == 2 then -- server rack with blinking lights
+			local rack = part({ Name = "Rack", Size = Vector3.new(3, 9, 3), Position = base + Vector3.new(0, 4.5, 0),
+				Color = Color3.fromRGB(25, 22, 35), Material = Enum.Material.Metal, CanCollide = false, Parent = parent })
+			for k = 1, 4 do
+				part({ Name = "RackLight", Size = Vector3.new(0.4, 0.4, 0.4), Position = rack.Position + Vector3.new(0, k * 2 - 5, 0) - right * side * 1.6,
+					Color = Color3.fromRGB(160, 60, 255), Material = Enum.Material.Neon, CanCollide = false, Parent = parent,
+					Attributes = { Blink = k } })
+			end
+		else -- steam vent
+			local vent = part({ Name = "Vent", Size = Vector3.new(3, 1, 3), Position = base + Vector3.new(0, 0.5, 0),
+				Color = Color3.fromRGB(60, 20, 20), Material = Enum.Material.Metal, CanCollide = false, Parent = parent })
+			local steam = Instance.new("ParticleEmitter")
+			steam.Color = ColorSequence.new(Color3.fromRGB(230, 230, 230))
+			steam.Transparency = NumberSequence.new(0.4, 1)
+			steam.Size = NumberSequence.new(1, 4)
+			steam.Lifetime = NumberRange.new(1.5, 2.5)
+			steam.Speed = NumberRange.new(6, 10)
+			steam.Rate = 8
+			steam.EmissionDirection = Enum.NormalId.Top
+			steam.Parent = vent
+		end
+	end
+end
+
 -- Safe levels: low see-through rails on both sides of every platform, so nobody can fall off.
 local function addRails(level, course, g)
-	for _, plat in ipairs(level.Platforms) do
+	local nextLevel = Levels[g + 1]
+	local nextDir = nextLevel and nextLevel.Platforms[1] and nextLevel.Platforms[1].Dir
+	local function rail(size, pos)
+		part({ Name = "Rail", Size = size, Position = pos, Color = level.Theme, Material = Enum.Material.Glass,
+			Transparency = 0.6, Parent = course, Attributes = { Level = g } })
+	end
+	for i, plat in ipairs(level.Platforms) do
+		if plat.Kind == "slide" or plat.Kind == "fall" then continue end -- moving platforms get a catch floor instead
 		local F = plat.Dir
 		local right = Vector3.new(F.Z, 0, -F.X)
 		local across = (F.Z ~= 0) and plat.Size.X or plat.Size.Z
 		local along = (F.Z ~= 0) and plat.Size.Z or plat.Size.X
+		local up = Vector3.new(0, plat.Size.Y / 2 + 2, 0)
+		local isLast = (i == #level.Platforms)
 		for _, side in ipairs({ -1, 1 }) do
-			part({ Name = "Rail", Size = (F.Z ~= 0) and Vector3.new(0.4, 4, along) or Vector3.new(along, 4, 0.4),
-				Position = plat.Pos + right * side * (across / 2 + 0.2) + Vector3.new(0, plat.Size.Y / 2 + 2, 0),
-				Color = level.Theme, Material = Enum.Material.Glass, Transparency = 0.6, Parent = course,
-				Attributes = { Level = g } })
+			-- the last platform stays open on the side where the next level turns off
+			local opensNext = isLast and nextDir and (right * side):Dot(nextDir) > 0.5
+			if not opensNext then
+				rail((F.Z ~= 0) and Vector3.new(0.4, 4, along) or Vector3.new(along, 4, 0.4),
+					plat.Pos + right * side * (across / 2 + 0.2) + up)
+			end
+		end
+		if isLast then -- cap the far end: the path turns here
+			rail((F.Z ~= 0) and Vector3.new(across, 4, 0.4) or Vector3.new(0.4, 4, across),
+				plat.Pos + F * (along / 2 + 0.2) + up)
 		end
 	end
 end
@@ -182,32 +324,51 @@ if #checkpoints:GetChildren() == 0 then
 
 	for g, level in ipairs(Levels) do
 		local theme = level.Theme
+		local P = level.Params or {}
 		for _, plat in ipairs(level.Platforms) do
 			local name = ("T%dL%d_%s%d"):format(level.TowerIndex, level.LevelIndex, plat.Kind, plat.Index)
 			local p = part({ Name = name, Size = plat.Size, Position = plat.Pos, Color = dim(theme),
 				Material = Enum.Material.Metal, Parent = course, Attributes = { Level = g } })
-			if plat.Kind == "m" then
-				p.Material = Enum.Material.Neon
-				p.Color = theme
-				local mech = level.CoreMechanic
-				if mech == "rotating_platform" then
-					makeRotating(p, level.Params.Speed)
-				elseif mech == "conveyor_reverse" then
-					makeConveyor(p, plat.Dir, level.Params.Speed)
-				elseif mech == "disappearing_tile" then
-					makeDisappearing(p, (plat.Index - 1) * level.Params.Phase)
-				end
-				-- narrow_beam: the beam itself is just a 1-stud neon part
-			elseif plat.Kind == "wall" then
+			local kind = plat.Kind
+			local right = Vector3.new(plat.Dir.Z, 0, -plat.Dir.X)
+			if kind ~= "s" and kind ~= "truss" then
+				p.Material, p.Color = Enum.Material.Neon, theme
+			end
+			if kind == "conv" then
+				makeConveyor(p, plat.Dir, P.Conv or 8)
+			elseif kind == "tile" then
+				makeDisappearing(p, (plat.Index - 1) * (P.Phase or 0.4))
+			elseif kind == "rot" then
+				makeRotating(p, P.Rot or 60)
+			elseif kind == "pad" then
+				p.Color = Color3.fromRGB(255, 220, 40)
+				p:SetAttribute("Launch", plat.Launch)
+				addLight(p, p.Color, 14)
+			elseif kind == "truss" then
+				makeTruss(p, plat, course)
+			elseif kind == "slide" then
+				makeSlide(p, right, P.Amp or 3, P.Time or 3, plat.Index * 0.7)
+				if level.Safe then makeNet(plat, P.Amp or 3, theme, course, g) end
+			elseif kind == "fall" then
+				p.Color = Color3.fromRGB(255, 90, 40)
+				makeFalling(p)
+				if level.Safe then makeNet(plat, 0, theme, course, g) end
+			elseif kind == "laser" then
+				p.Material, p.Color = Enum.Material.Metal, dim(theme)
+				makeLaser(p, plat, P.Laser or 10, g, level.Safe, course)
+			elseif kind == "wall" then
 				p.Color = theme
 				p:SetAttribute("WallJump", true)
-				-- neon strip on the wall face so players can see where to jump
+				-- white strip on the wall face; TowerClient makes it glow as you get close
 				local strip = part({ Name = name .. "_Strip", Size = (plat.Dir.Z ~= 0) and Vector3.new(plat.Size.X, 0.4, 0.2) or Vector3.new(0.2, 0.4, plat.Size.Z),
 					Position = plat.Pos - plat.Dir * (((plat.Dir.Z ~= 0) and plat.Size.Z or plat.Size.X) / 2 + 0.1),
-					Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, CanCollide = false, Parent = course })
+					Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, CanCollide = false, Parent = course,
+					Attributes = { WallStrip = true } })
 				addLight(strip, theme, 10)
 			end
+			-- "beam" is just a 1-stud neon part
 		end
+		addDecor(level, course)
 		if level.Safe then
 			addRails(level, course, g)
 		end
@@ -301,12 +462,14 @@ if pad1 then
 	end
 end
 
--- Conveyors flip direction every 3 seconds (colour shifts so players can read it)
+-- Conveyors flip direction every 3 seconds; they flash white for 0.5 s first (the warning)
 if #conveyors > 0 then
 	task.spawn(function()
 		local forward = true
 		while true do
-			task.wait(3)
+			task.wait(2.5)
+			for _, c in ipairs(conveyors) do c.Part.Color = Color3.new(1, 1, 1) end
+			task.wait(0.5)
 			forward = not forward
 			for _, c in ipairs(conveyors) do
 				c.Part.AssemblyLinearVelocity = c.Dir * c.Speed * (forward and 1 or -1)
@@ -314,4 +477,38 @@ if #conveyors > 0 then
 			end
 		end
 	end)
+end
+
+-- Sliding platforms: move every frame and carry their riders
+if #sliders > 0 then
+	RunService.Heartbeat:Connect(function()
+		local t = os.clock()
+		for _, s in ipairs(sliders) do
+			local x = math.sin(s.W * t + s.Phase)
+			s.Part.CFrame = s.Base + s.Right * s.Amp * x
+			s.Part.AssemblyLinearVelocity = s.Right * s.Amp * s.W * math.cos(s.W * t + s.Phase)
+		end
+	end)
+end
+
+-- Server room rack lights blink
+local course = Workspace:FindFirstChild("Course")
+if course then
+	local lights = {}
+	for _, d in ipairs(course:GetChildren()) do
+		if d:GetAttribute("Blink") then table.insert(lights, d) end
+	end
+	if #lights > 0 then
+		task.spawn(function()
+			local tick = 0
+			while true do
+				tick += 1
+				for _, l in ipairs(lights) do
+					local on = ((tick + l:GetAttribute("Blink")) % 3) ~= 0
+					l.Color = on and Color3.fromRGB(160, 60, 255) or Color3.fromRGB(40, 255, 120)
+				end
+				task.wait(0.4)
+			end
+		end)
+	end
 end

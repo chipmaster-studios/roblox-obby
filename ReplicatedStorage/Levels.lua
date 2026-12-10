@@ -1,5 +1,5 @@
 -- Levels (ModuleScript) -> put in ReplicatedStorage
--- Hardcore tower layout: 3 towers x 6 levels = 18 levels, then the Chipmaster boss run.
+-- Tower layout: 3 themed towers x 6 levels = 18 levels, then the Chipmaster boss run.
 -- Every level is hand-designed below (STEPS). Nothing here is random.
 --
 -- The course climbs in a square spiral: each level runs along one side, then turns 90 degrees.
@@ -28,54 +28,64 @@ local TOWER_COLORS = {
 local BOSS_DARK = Color3.fromRGB(20, 20, 25)
 local BOSS_NEON = Color3.fromRGB(118, 255, 3)
 
--- Params per mechanic:
---   rotating_platform: Speed = degrees per second
---   conveyor_reverse:  Speed = studs per second (direction flips every 3 s)
---   disappearing_tile: Phase = seconds of offset between neighbouring tiles (cycle is always 2 s)
---   narrow_beam:       beams are 1 stud wide; "wall" steps need a wall-jump
+-- Kinds (6th field of a step):
+--   s      static platform
+--   conv   conveyor along the path; flips every 3 s, flashes white 0.5 s before it flips   (Params.Conv)
+--   pad    jump pad: launches you up onto the next, higher platform
+--   tile   vanishing tile: jitters 0.5 s, then gone 0.4 s, 2 s cycle                      (Params.Phase)
+--   rot    plank spinning around its centre                                              (Params.Rot)
+--   beam   1-stud beam;  wall = wall-jump wall (white strip glows as you get close)
+--   truss  tall block with a truss ladder on the near face: climb it
+--   slide  platform sliding side to side                                  (Params.Amp, Params.Time)
+--   laser  wide platform with a laser bar sweeping along it; the floor flashes red 0.5 s before
+--          each sweep. Touching the bar: back to the tower start (Safe levels: back to the level start)
+--   fall   falling platform: jitters 0.5 s after you land, then drops for 2.5 s
+-- Safe = true: railed, no real gaps; slide/fall platforms get a catch floor 4 studs below.
+-- Coins: step index, or { step, sideways offset, extra height } for detour coins.
+-- Every tower: levels 1-3 are zero-fail tutorials of its new mechanic, level 4 puts it over real
+-- gaps, level 5 adds pressure with an older obstacle, level 6 is the highlight combo.
 local DESIGN = {
-	-- TOWER 1: tutorial. Big platforms, short gaps, slow timing.
-	-- Level 1 is the first minute: one continuous railed walkway, no gaps, no timing, no way to fall.
-	{ Tower = 1, Mechanic = "walkway", Safe = true, Params = {}, Coins = { 1, 2, 3 }, Steps = {
-		{ 0, 0, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" } } },
-	{ Tower = 1, Mechanic = "conveyor_reverse", Params = { Speed = 8 }, Coins = { 2, 3, 4 }, Steps = {
-		{ 4, 1, 0, 8, 8, "s" }, { 3, 0, 0, 8, 16, "m" }, { 4, 1, 0, 8, 8, "s" }, { 3, 0, 0, 8, 16, "m" }, { 4, 1, 0, 10, 10, "s" } } },
-	{ Tower = 1, Mechanic = "rotating_platform", Params = { Speed = 30 }, Coins = { 2, 3, 4 }, Steps = {
-		{ 4, 1, 0, 8, 8, "s" }, { 4, 0, 0, 4, 16, "m" }, { 4, 1, 0, 8, 8, "s" }, { 4, 0, 0, 4, 16, "m" }, { 4, 1, 0, 10, 10, "s" } } },
-	{ Tower = 1, Mechanic = "narrow_beam", Params = {}, Coins = { 2, 3, 4 }, Steps = {
-		{ 4, 1, 0, 8, 8, "s" }, { 0, 0, 0, 1, 20, "m" }, { 0, 9, 0, 10, 8, "wall" }, { 4, 0, 0, 10, 10, "s" } } },
-	{ Tower = 1, Mechanic = "disappearing_tile", Params = { Phase = 0.3 }, Coins = { 1, 2, 4 }, Steps = {
-		{ 4, 1, 0, 7, 7, "m" }, { 4, 1, 2, 7, 7, "m" }, { 4, 1, -2, 7, 7, "m" }, { 4, 1, 0, 7, 7, "m" }, { 4, 1, 0, 10, 10, "s" } } },
-	{ Tower = 1, Mechanic = "rotating_platform", Params = { Speed = 40 }, Coins = { 2, 3, 4 }, Steps = {
-		{ 4, 1, 0, 8, 8, "s" }, { 4, 0, 0, 4, 16, "m" }, { 3, 1, 0, 4, 16, "m" }, { 4, 1, 0, 10, 10, "s" } } },
+	-- TOWER 1: Factory floor (blue). New: jump pads + conveyors. Kept: vanishing tiles.
+	{ Tower = 1, Mechanic = "walkway + first jump pad", Safe = true, Params = {}, Coins = { 1, 2, { 3, 3, 0 } }, Steps = {
+		{ 0, 0, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" }, { 0, 0, 0, 10, 6, "pad" }, { 0, 6, 0, 10, 10, "s" } } },
+	{ Tower = 1, Mechanic = "conveyor intro", Safe = true, Params = { Conv = 6 }, Coins = { 2, { 3, 3, 0 }, { 5, -3, 0 } }, Steps = {
+		{ 0, 1, 0, 10, 10, "s" }, { 0, 0, 0, 10, 18, "conv" }, { 0, 1, 0, 10, 8, "s" }, { 0, 0, 0, 10, 6, "pad" }, { 0, 8, 0, 10, 10, "s" } } },
+	{ Tower = 1, Mechanic = "jump pad chain", Safe = true, Params = {}, Coins = { 1, { 2, 0, 8 }, { 5, 3, 0 } }, Steps = {
+		{ 0, 1, 0, 10, 8, "s" }, { 0, 0, 0, 10, 6, "pad" }, { 0, 8, 0, 10, 8, "s" }, { 0, 0, 0, 10, 6, "pad" }, { 0, 8, 0, 10, 10, "s" } } },
+	{ Tower = 1, Mechanic = "jump pads over gaps", Params = { Conv = 10 }, Coins = { { 2, 0, 6 }, 4, { 5, 2, 0 } }, Steps = {
+		{ 4, 1, 0, 8, 8, "s" }, { 4, 0, 0, 6, 6, "pad" }, { 4, 6, 0, 6, 8, "s" }, { 5, 1, 0, 6, 16, "conv" }, { 5, 1, 0, 8, 8, "s" } } },
+	{ Tower = 1, Mechanic = "vanishing tiles into a pad", Params = { Phase = 0.5 }, Coins = { 2, { 4, 0, 7 }, { 5, 2, 0 } }, Steps = {
+		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 5, 5, "tile" }, { 5, 1, 0, 5, 5, "tile" }, { 5, 0, 0, 6, 6, "pad" }, { 4, 6, 0, 6, 6, "s" }, { 5, 1, 0, 8, 8, "s" } } },
+	{ Tower = 1, Mechanic = "HIGHLIGHT: conveyor -> pad -> conveyor -> pad", Params = { Conv = 12 }, Coins = { { 2, 2, 0 }, { 3, 0, 8 }, { 5, 0, 8 } }, Steps = {
+		{ 4, 1, 0, 8, 8, "s" }, { 4, 0, 0, 6, 20, "conv" }, { 3, 0, 0, 6, 6, "pad" }, { 3, 7, 0, 6, 16, "conv" }, { 3, 0, 0, 6, 6, "pad" }, { 3, 8, 0, 10, 10, "s" } } },
 
-	-- TOWER 2: standard. Tight jumps, timing required.
-	{ Tower = 2, Mechanic = "conveyor_reverse", Params = { Speed = 14 }, Coins = { 2, 3, 4 }, Steps = {
-		{ 6, 2, 0, 6, 6, "s" }, { 5, 0, 0, 6, 18, "m" }, { 6, 2, 0, 5, 5, "s" }, { 5, 0, 0, 5, 18, "m" }, { 6, 2, 0, 8, 8, "s" } } },
-	{ Tower = 2, Mechanic = "rotating_platform", Params = { Speed = 60 }, Coins = { 2, 3, 5 }, Steps = {
-		{ 6, 2, 0, 6, 6, "s" }, { 6, 0, 0, 3, 16, "m" }, { 5, 1, 0, 3, 16, "m" }, { 6, 2, 0, 6, 6, "s" }, { 6, 0, 0, 3, 16, "m" }, { 6, 2, 0, 8, 8, "s" } } },
-	{ Tower = 2, Mechanic = "disappearing_tile", Params = { Phase = 0.4 }, Coins = { 2, 3, 5 }, Steps = {
-		{ 6, 2, 0, 6, 6, "m" }, { 6, 2, 3, 5, 5, "m" }, { 7, 1, -3, 5, 5, "m" }, { 6, 2, 0, 5, 5, "m" }, { 7, 1, 0, 5, 5, "m" }, { 6, 2, 0, 8, 8, "s" } } },
-	{ Tower = 2, Mechanic = "narrow_beam", Params = {}, Coins = { 2, 4, 5 }, Steps = {
-		{ 6, 2, 0, 6, 6, "s" }, { 0, 0, 0, 1, 24, "m" }, { 0, 10, 0, 8, 6, "wall" }, { 0, 0, 0, 1, 20, "m" }, { 0, 10, 0, 8, 6, "wall" }, { 6, 1, 0, 8, 8, "s" } } },
-	{ Tower = 2, Mechanic = "conveyor_reverse", Params = { Speed = 18 }, Coins = { 2, 4, 5 }, Steps = {
-		{ 7, 2, 0, 5, 5, "s" }, { 5, 0, 0, 5, 22, "m" }, { 7, 2, 0, 4, 4, "s" }, { 5, 0, 0, 4, 22, "m" }, { 7, 2, 0, 4, 4, "s" }, { 6, 1, 0, 8, 8, "s" } } },
-	{ Tower = 2, Mechanic = "rotating_platform", Params = { Speed = 80 }, Coins = { 2, 3, 4 }, Steps = {
-		{ 7, 2, 0, 5, 5, "s" }, { 6, 0, 0, 3, 18, "m" }, { 6, 1, 0, 3, 18, "m" }, { 6, 1, 0, 3, 18, "m" }, { 7, 2, 0, 8, 8, "s" } } },
+	-- TOWER 2: Server room (purple, dark). New: truss ladders + sliding platforms. Kept: spinners, wall-jump.
+	{ Tower = 2, Mechanic = "truss ladder intro", Safe = true, Params = {}, Coins = { 2, { 3, 3, 0 }, 4 }, Steps = {
+		{ 0, 1, 0, 10, 10, "s" }, { 0, 10, 0, 10, 8, "truss" }, { 0, 0, 0, 10, 10, "s" }, { 0, 10, 0, 10, 8, "truss" }, { 0, 0, 0, 10, 10, "s" } } },
+	{ Tower = 2, Mechanic = "sliding platform intro", Safe = true, Params = { Amp = 3, Time = 4 }, Coins = { 2, { 3, 3, 0 }, 4 }, Steps = {
+		{ 0, 1, 0, 10, 10, "s" }, { 2, 0, 0, 8, 8, "slide" }, { 2, 0, 0, 10, 8, "s" }, { 2, 0, 0, 8, 8, "slide" }, { 2, 0, 0, 10, 10, "s" } } },
+	{ Tower = 2, Mechanic = "climb then ride", Safe = true, Params = { Amp = 3, Time = 3.5 }, Coins = { 2, 3, { 4, -3, 0 } }, Steps = {
+		{ 0, 1, 0, 10, 10, "s" }, { 0, 8, 0, 10, 8, "truss" }, { 2, 0, 0, 8, 8, "slide" }, { 2, 0, 0, 10, 10, "s" } } },
+	{ Tower = 2, Mechanic = "sliding platforms over gaps", Params = { Amp = 4, Time = 3 }, Coins = { 2, 4, { 5, 2, 0 } }, Steps = {
+		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 1, 0, 8, 8, "s" } } },
+	{ Tower = 2, Mechanic = "climb, beam, wall-jump, slide", Params = { Amp = 4, Time = 2.6 }, Coins = { 2, 4, 5 }, Steps = {
+		{ 5, 1, 0, 6, 6, "s" }, { 0, 10, 0, 6, 6, "truss" }, { 0, 0, 0, 1, 16, "beam" }, { 0, 9, 0, 8, 6, "wall" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 1, 0, 8, 8, "s" } } },
+	{ Tower = 2, Mechanic = "HIGHLIGHT: slide -> spinner -> slide -> climb", Params = { Amp = 4, Time = 2.4, Rot = 60 }, Coins = { 2, 3, { 6, 2, 0 } }, Steps = {
+		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 0, 0, 3, 16, "rot" }, { 5, 0, 0, 5, 6, "slide" }, { 4, 1, 0, 6, 6, "s" }, { 0, 12, 0, 6, 6, "truss" }, { 0, 0, 0, 8, 8, "s" } } },
 
-	-- TOWER 3: hell. Near-max jumps, tiny platforms, fast cycles.
-	{ Tower = 3, Mechanic = "disappearing_tile", Params = { Phase = 0.6 }, Coins = { 2, 4, 6 }, Steps = {
-		{ 9, 3, 0, 4, 4, "m" }, { 10, 2, 4, 3, 3, "m" }, { 10, 3, -4, 3, 3, "m" }, { 10, 2, 0, 3, 3, "m" }, { 11, 2, 4, 3, 3, "m" }, { 10, 3, 0, 3, 3, "m" }, { 9, 2, 0, 6, 6, "s" } } },
-	{ Tower = 3, Mechanic = "narrow_beam", Params = {}, Coins = { 2, 4, 6 }, Steps = {
-		{ 9, 3, 0, 4, 4, "s" }, { 0, 0, 0, 1, 30, "m" }, { 0, 11, 0, 6, 4, "wall" }, { 0, 0, 0, 1, 26, "m" }, { 0, 11, 0, 6, 4, "wall" }, { 0, 0, 0, 1, 22, "m" }, { 0, 11, 0, 6, 4, "wall" }, { 9, 2, 0, 6, 6, "s" } } },
-	{ Tower = 3, Mechanic = "rotating_platform", Params = { Speed = 120 }, Coins = { 2, 3, 5 }, Steps = {
-		{ 9, 3, 0, 4, 4, "s" }, { 8, 0, 0, 2, 18, "m" }, { 8, 1, 0, 2, 18, "m" }, { 8, 1, 0, 2, 18, "m" }, { 8, 1, 0, 2, 18, "m" }, { 9, 2, 0, 6, 6, "s" } } },
-	{ Tower = 3, Mechanic = "conveyor_reverse", Params = { Speed = 26 }, Coins = { 2, 4, 6 }, Steps = {
-		{ 10, 3, 0, 4, 4, "s" }, { 6, 0, 0, 3, 26, "m" }, { 10, 3, 0, 3, 3, "s" }, { 6, 0, 0, 3, 26, "m" }, { 10, 3, 0, 3, 3, "s" }, { 6, 0, 0, 3, 26, "m" }, { 9, 2, 0, 6, 6, "s" } } },
-	{ Tower = 3, Mechanic = "disappearing_tile", Params = { Phase = 1.0 }, Coins = { 2, 4, 6 }, Steps = {
-		{ 10, 3, 0, 3, 3, "m" }, { 11, 2, 4, 3, 3, "m" }, { 10, 3, -4, 3, 3, "m" }, { 11, 2, 4, 3, 3, "m" }, { 10, 3, -4, 3, 3, "m" }, { 11, 2, 0, 3, 3, "m" }, { 9, 2, 0, 6, 6, "s" } } },
-	{ Tower = 3, Mechanic = "rotating_platform", Params = { Speed = 150 }, Coins = { 2, 4, 6 }, Steps = {
-		{ 10, 3, 0, 3, 3, "s" }, { 9, 0, 0, 2, 20, "m" }, { 9, 1, 0, 2, 20, "m" }, { 10, 2, 0, 3, 3, "s" }, { 9, 0, 0, 2, 20, "m" }, { 9, 1, 0, 2, 20, "m" }, { 9, 2, 0, 6, 6, "s" } } },
+	-- TOWER 3: Overheating core (red, steam). New: sweeping lasers + falling platforms. Kept: tiles, spinners.
+	{ Tower = 3, Mechanic = "laser intro", Safe = true, Params = { Laser = 8 }, Coins = { { 2, 3, 0 }, 3, { 4, -3, 0 } }, Steps = {
+		{ 0, 1, 0, 10, 10, "s" }, { 0, 0, 0, 10, 16, "laser" }, { 0, 1, 0, 10, 8, "s" }, { 0, 0, 0, 10, 16, "laser" }, { 0, 1, 0, 10, 10, "s" } } },
+	{ Tower = 3, Mechanic = "falling platform intro", Safe = true, Params = {}, Coins = { 2, 3, { 4, 2, 0 } }, Steps = {
+		{ 0, 1, 0, 10, 10, "s" }, { 2, 0, 0, 8, 8, "fall" }, { 2, 0, 0, 8, 8, "fall" }, { 2, 0, 0, 8, 8, "fall" }, { 2, 0, 0, 10, 10, "s" } } },
+	{ Tower = 3, Mechanic = "laser then falling", Safe = true, Params = { Laser = 10 }, Coins = { { 2, -3, 0 }, 3, 4 }, Steps = {
+		{ 0, 1, 0, 10, 10, "s" }, { 0, 0, 0, 10, 16, "laser" }, { 2, 0, 0, 8, 8, "fall" }, { 2, 0, 0, 8, 8, "fall" }, { 2, 0, 0, 10, 10, "s" } } },
+	{ Tower = 3, Mechanic = "falling platforms over gaps", Params = {}, Coins = { 2, { 3, 1, 0 }, 5 }, Steps = {
+		{ 6, 1, 0, 6, 6, "s" }, { 6, 0, 0, 4, 4, "fall" }, { 6, 1, 0, 4, 4, "fall" }, { 6, 0, 0, 4, 4, "fall" }, { 6, 1, 0, 4, 4, "fall" }, { 5, 1, 0, 6, 6, "s" } } },
+	{ Tower = 3, Mechanic = "tiles, laser, spinner", Params = { Phase = 0.6, Laser = 14, Rot = 100 }, Coins = { 2, { 4, 3, 0 }, 6 }, Steps = {
+		{ 6, 1, 0, 6, 6, "s" }, { 6, 0, 0, 4, 4, "tile" }, { 6, 1, 0, 4, 4, "tile" }, { 5, 0, 0, 8, 16, "laser" }, { 6, 0, 0, 2, 18, "rot" }, { 5, 1, 0, 6, 6, "s" } } },
+	{ Tower = 3, Mechanic = "HIGHLIGHT: laser -> falling -> laser -> falling", Params = { Laser = 16 }, Coins = { { 2, 3, 0 }, 4, 6 }, Steps = {
+		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 8, 16, "laser" }, { 6, 0, 0, 4, 4, "fall" }, { 6, 1, 0, 4, 4, "fall" }, { 5, 0, 0, 8, 16, "laser" }, { 6, 0, 0, 4, 4, "fall" }, { 5, 1, 0, 8, 8, "s" } } },
 }
 
 -- Boss precision run: 3 narrow beams, 2 rotating platforms, 1 disappearing platform. No checkpoints.
@@ -152,12 +162,28 @@ for g, def in ipairs(DESIGN) do
 
 	for n, step in ipairs(def.Steps) do
 		local gap, rise, side, w, l, kind = table.unpack(step)
-		local h = (kind == "wall") and (rise + 2) or 1
+		local h = (kind == "wall") and (rise + 2) or (kind == "truss") and (rise + 1) or 1
+		local prevTop = last.Top
 		last = place(last, F, gap, rise, side, w, l, h)
+		local plat = { Pos = last.Center, Size = last.Size, Kind = kind, Index = n, Dir = F, Top = last.Top,
+			PrevTop = prevTop, Gap = math.min(gap, maxGap(rise)) }
+		if kind == "pad" then
+			local nextStep = def.Steps[n + 1]
+			local nextRise = nextStep and nextStep[2] or 6
+			plat.Launch = math.sqrt(2 * G * (nextRise + 4)) -- clears the next ledge with ~4 studs to spare
+		end
 		table.insert(level.PlatformPositions, last.Center)
-		table.insert(level.Platforms, { Pos = last.Center, Size = last.Size, Kind = kind, Index = n, Dir = F })
-		if table.find(def.Coins, n) then
-			table.insert(level.CoinPositions, Vector3.new(last.Center.X, last.Top + 3, last.Center.Z))
+		table.insert(level.Platforms, plat)
+		if n == 1 then
+			level.StartPos = Vector3.new(last.Center.X, last.Top + 3, last.Center.Z)
+		end
+		for _, c in ipairs(def.Coins) do
+			local idx, off, up = c, 0, 0
+			if type(c) == "table" then idx, off, up = c[1], c[2], c[3] end
+			if idx == n then
+				local pos = Vector3.new(last.Center.X, last.Top + 3 + up, last.Center.Z) + rightOf(F) * off
+				table.insert(level.CoinPositions, pos)
+			end
 		end
 	end
 
