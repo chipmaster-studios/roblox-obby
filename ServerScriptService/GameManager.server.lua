@@ -125,6 +125,28 @@ local function setupPlayer(player)
 	stats.Parent = player
 	player:SetAttribute("StartTime", os.clock())
 
+	-- HUD: minimal top-centre Stage + coin counter
+	player:WaitForChild("PlayerGui", 10)
+	local screen = getScreen(player)
+	if screen and not screen:FindFirstChild("HUD") then
+		local hud = Instance.new("TextLabel")
+		hud.Name = "HUD"
+		hud.Size = UDim2.new(0, 320, 0, 32)
+		hud.Position = UDim2.new(0.5, -160, 0, 8)
+		hud.BackgroundColor3 = Color3.new(0, 0, 0)
+		hud.BackgroundTransparency = 0.5
+		hud.TextColor3 = Color3.new(1, 1, 1)
+		hud.Font = Enum.Font.GothamBold
+		hud.TextScaled = true
+		hud.Parent = screen
+		local function refresh()
+			hud.Text = ("Stage %d/%d   ·   Coins %d"):format(stage.Value, math.max(#Levels, 1), coinCount.Value)
+		end
+		refresh()
+		stage.Changed:Connect(refresh)
+		coinCount.Changed:Connect(refresh)
+	end
+
 	stage.Changed:Connect(function(value)
 		showStory(player, value)
 	end)
@@ -179,7 +201,17 @@ local function forEachPart(folder, hook)
 end
 
 -- Checkpoints: touching checkpoint N+1 moves you to Stage N+1 -------------
+-- Sounds are built into the Roblox client (rbxasset://), not uploaded assets
+local function addSound(part, name, id)
+	if part:FindFirstChild(name) then return end
+	local s = Instance.new("Sound")
+	s.Name = name
+	s.SoundId = id
+	s.Parent = part
+end
+
 forEachPart(checkpoints, function(cp)
+	addSound(cp, "CheckpointSound", "rbxasset://sounds/button.wav")
 	cp.Touched:Connect(function(hit)
 		local stats = getStats((getPlayer(hit)))
 		if not stats then return end
@@ -187,6 +219,8 @@ forEachPart(checkpoints, function(cp)
 		local number = tonumber(cp.Name)
 		if number and number == stage.Value + 1 then -- only advance one at a time
 			stage.Value = number
+			local ding = cp:FindFirstChild("CheckpointSound")
+			if ding then ding:Play() end
 		end
 	end)
 end)
@@ -204,11 +238,13 @@ end)
 -- Coins -------------------------------------------------------------------
 forEachPart(coins, function(coin)
 	local busy = false
+	addSound(coin, "CoinSound", "rbxasset://sounds/electronicpingshort.wav")
 	coin.Touched:Connect(function(hit)
 		local stats = getStats((getPlayer(hit)))
 		if not stats or busy then return end
 		busy = true
 		stats.Coins.Value += 1
+		coin.CoinSound:Play()
 		coin.Transparency = 1
 		coin.CanTouch = false
 		task.wait(10) -- coin respawns after 10 seconds

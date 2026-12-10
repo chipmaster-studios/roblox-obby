@@ -103,12 +103,22 @@ model.Parent = Workspace
 -- Jaw chomp: snaps up, then slowly opens. Players have about 3 seconds to jump in.
 local open = jaw.CFrame
 local shut = open * CFrame.new(0, 7, 0)
+local jawOpen = true
+local chomp = Instance.new("Sound")
+chomp.SoundId = "rbxasset://sounds/swordlunge.wav" -- built into the Roblox client, not an uploaded asset
+chomp.Volume = 1
+chomp.RollOffMaxDistance = 300
+chomp.Parent = jaw
 task.spawn(function()
 	while true do
+		jawOpen = false
+		chomp:Play()
 		TweenService:Create(jaw, TweenInfo.new(0.3, Enum.EasingStyle.Back), { CFrame = shut }):Play()
 		task.wait(0.8)
 		TweenService:Create(jaw, TweenInfo.new(1), { CFrame = open }):Play()
-		task.wait(3)
+		task.wait(0.8)
+		jawOpen = true
+		task.wait(2.2)
 	end
 end)
 
@@ -126,12 +136,36 @@ end)
 local winners = {}
 trigger.Touched:Connect(function(hit)
 	local player = Players:GetPlayerFromCharacter(hit.Parent)
-	if not player or winners[player] then return end
+	if not player or winners[player] or not jawOpen then return end
 	winners[player] = true
 
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
 		stats.Coins.Value += 100
+	end
+
+	-- Win screen for the winner: time and coins
+	local started = player:GetAttribute("StartTime")
+	local seconds = started and math.floor(os.clock() - started) or 0
+	local coinsNow = stats and stats.Coins.Value or 0
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	if playerGui and not playerGui:FindFirstChild("WinScreen") then
+		local screen = Instance.new("ScreenGui")
+		screen.Name = "WinScreen"
+		screen.ResetOnSpawn = false
+		local panel = Instance.new("TextLabel")
+		panel.Size = UDim2.new(0.6, 0, 0.4, 0)
+		panel.Position = UDim2.new(0.2, 0, 0.3, 0)
+		panel.BackgroundColor3 = Color3.new(0, 0, 0)
+		panel.BackgroundTransparency = 0.2
+		panel.TextColor3 = Color3.fromRGB(118, 255, 3)
+		panel.Font = Enum.Font.GothamBlack
+		panel.TextScaled = true
+		panel.TextWrapped = true
+		panel.Text = ("YOU BEAT THE CHIPMASTER!\nTime: %d:%02d\nCoins: %d\n\nThe city's lights are yours again."):format(seconds // 60, seconds % 60, coinsNow)
+		panel.Parent = screen
+		screen.Parent = playerGui
+		task.delay(8, function() screen:Destroy() end)
 	end
 
 	-- Banner for everyone (replaces the deprecated Message object)
@@ -156,5 +190,8 @@ trigger.Touched:Connect(function(hit)
 			task.delay(4, function() screen:Destroy() end)
 		end
 	end
-	task.delay(5, function() winners[player] = nil end)
+	-- One win per session, so standing in the mouth can't farm coins
+end)
+Players.PlayerRemoving:Connect(function(player)
+	winners[player] = nil
 end)
