@@ -146,6 +146,26 @@ local function def(name, category, tier, defaults, footprint, build)
 end
 local D = { Width = 8, Timing = 1.2, Gap = 4, Safe = false }
 
+-- wall_jump: a short wall reaches in from the platform edge; jump around its open end
+def("wall_jump", "MOVEMENT", 2, { Width = 10, Timing = 1.2, Gap = 4, Safe = false, WallLength = 4, WallOffset = 0.75, WallSide = -1 },
+	function(p) return { Length = 18, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 8)
+		local wallLength = math.clamp(p.WallLength or 4, 2, w - 2)
+		local wallOffset = math.clamp(p.WallOffset or 0.75, 0.5, 1)
+		local side = (p.WallSide or -1) < 0 and -1 or 1
+		slab(m, o, 0, 18, 0, w, { Color = p.Color, Name = "WallJumpFloor" })
+		-- Wall spans 4 studs across the platform and sits 0.75 studs beyond its edge.
+		-- Its open end leaves room to jump diagonally around it.
+		local wall = P(m, { Name = "JumpWall", Size = Vector3.new(wallLength, 6, 0.75),
+			CFrame = at(o, 9, 3, side * (w / 2 - wallLength / 2 + wallOffset)),
+			Color = Color3.fromRGB(255, 190, 45), Material = Enum.Material.Metal })
+		P(m, { Name = "WallEndMarker", Size = Vector3.new(0.35, 6, 0.85),
+			CFrame = wall.CFrame * CFrame.new(side * wallLength / 2, 0, 0),
+			Color = Color3.fromRGB(40, 220, 255), Material = Enum.Material.Neon, CanCollide = false })
+		exitPad(m, o, 18, 0, w, p)
+	end)
+
 ---------------------------------------------------------------------------
 -- MOVEMENT
 ---------------------------------------------------------------------------
