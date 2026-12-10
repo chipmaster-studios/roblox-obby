@@ -87,10 +87,18 @@ if courseFolder then
 	end)
 end
 
--- 1c. Creator-only fly mode (testing aid). Only the game's owner gets it.
+-- 1c. Fly mode for the game's owner and the owner's Roblox friends (testing aid).
 -- F key, ButtonY on controller, or the on-screen Fly button. Fly where the camera points;
 -- hold jump to rise.
-if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+local FLY_NAMES = { jolpu90 = true } -- extra testers allowed by username
+local function canFly()
+	if FLY_NAMES[string.lower(player.Name)] then return true end
+	if game.CreatorType ~= Enum.CreatorType.User then return false end
+	if player.UserId == game.CreatorId then return true end
+	local ok, isFriend = pcall(function() return player:IsFriendsWith(game.CreatorId) end)
+	return ok and isFriend
+end
+if canFly() then
 	local RunService = game:GetService("RunService")
 	local flying, lv, att, conn = false, nil, nil, nil
 	local SPEED = 60
