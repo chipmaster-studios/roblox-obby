@@ -48,7 +48,8 @@ for i, spec in ipairs(SPECS) do
 	local name, d, seq = spec[1], spec[2], spec[3]
 	local level = {
 		Name = name,
-		Theme = Color3.fromHSV((i - 1) / #SPECS * 0.8, 0.75, 1),
+		-- cyan → purple → pink; never red, so pads can't be mistaken for lava
+		Theme = Color3.fromHSV(0.45 + (i - 1) / math.max(#SPECS - 1, 1) * 0.4, 0.75, 1),
 		Difficulty = d,
 		Platforms = {},
 		Obstacles = {},
