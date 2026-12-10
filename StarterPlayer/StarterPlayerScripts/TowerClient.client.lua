@@ -52,6 +52,10 @@ local coins = Workspace:WaitForChild("Coins", 15)
 local function hideCoin(name)
 	local coin = coins and coins:FindFirstChild(name)
 	if coin then
+		local burst = coin:FindFirstChild("Burst") -- starter coin: the first-success burst
+		if burst and burst:IsA("ParticleEmitter") and coin.Transparency < 1 then
+			burst:Emit(40)
+		end
 		coin.LocalTransparencyModifier = 1
 		coin.Transparency = 1 -- client-only change; other players still see their copy
 	end
@@ -126,7 +130,7 @@ updateLighting()
 
 local GOLD = Color3.fromRGB(255, 200, 40)
 local function updateAccents()
-	local total = player:GetAttribute("TotalCoins") or 54
+	local total = player:GetAttribute("TotalCoins") or 55
 	if coinCount.Value < total then return end
 	for _, part in ipairs(Workspace:GetDescendants()) do
 		if part:IsA("BasePart") and part:GetAttribute("BossAccent") then

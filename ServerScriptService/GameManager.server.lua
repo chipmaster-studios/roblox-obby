@@ -104,9 +104,9 @@ local function showText(player, text, seconds, slot, y)
 	end)
 end
 
--- Opening line on first spawn: shows the goal in one sentence. Fades after 5 s, or as soon
--- as the player starts moving. Never blocks movement.
-local OPENING = "The Chipmaster's factory is sealed. The prototype is inside. Get in, get the chip, get out."
+-- Opening line on first spawn: one short line, gone after 3 s or as soon as the player moves.
+-- Never blocks movement.
+local OPENING = "Get in. Get the chip. Get out."
 local function showOpening(player, character)
 	local gui = player:FindFirstChildOfClass("PlayerGui")
 	if not gui or gui:FindFirstChild("Opening") then return end
@@ -114,8 +114,8 @@ local function showOpening(player, character)
 	screen.Name = "Opening"
 	screen.ResetOnSpawn = false
 	local l = Instance.new("TextLabel")
-	l.Size = UDim2.new(0.7, 0, 0.1, 0)
-	l.Position = UDim2.new(0.15, 0, 0.4, 0)
+	l.Size = UDim2.new(0.5, 0, 0.06, 0)
+	l.Position = UDim2.new(0.25, 0, 0.3, 0)
 	l.BackgroundColor3 = Color3.new(0, 0, 0)
 	l.BackgroundTransparency = 0.35
 	l.TextColor3 = Color3.fromRGB(118, 255, 3)
@@ -149,7 +149,7 @@ local function showOpening(player, character)
 			end)
 		end)
 	end
-	task.delay(5, fadeOut)
+	task.delay(3, fadeOut)
 end
 
 local function showStory(player, tower)
@@ -251,21 +251,17 @@ local function setupPlayer(player)
 		showStory(player, value)
 	end)
 
-	-- First-minute onboarding: short hints above the story line. Never blocks movement.
-	-- Step 1 on join, step 2 once Level 1 is cleared, step 3 after 3 coins.
+	-- First-minute onboarding, one line at a time, never blocking movement:
+	-- starter coin (first success) -> "Collect 3 coins." -> 3 more coins -> keep climbing.
 	local HINT_Y = 0.6
-	task.delay(8, showText, player, "Goal: cross Level 1. Jump on the blue tiles before they vanish.", 8, "Hint", HINT_Y)
-	local hinted = { level = false, coins = false }
-	player:GetAttributeChangedSignal("Level"):Connect(function()
-		if not hinted.level and (player:GetAttribute("Level") or 1) >= 2 then
-			hinted.level = true
-			showText(player, "Good. Now grab 3 coins. They're on the path.", 6, "Hint", HINT_Y)
-		end
-	end)
+	local hinted = { first = false, three = false }
 	coinCount.Changed:Connect(function(value)
-		if not hinted.coins and value >= 3 then
-			hinted.coins = true
-			showText(player, "Nice. Tower 2 starts at the top of this tower. Keep climbing.", 6, "Hint", HINT_Y)
+		if not hinted.first and value >= 1 then
+			hinted.first = true
+			showText(player, "Collect 3 coins.", 5, "Hint", HINT_Y)
+		elseif not hinted.three and value >= 4 then
+			hinted.three = true
+			showText(player, "Nice. Keep climbing. The chip is at the top.", 5, "Hint", HINT_Y)
 		end
 	end)
 
@@ -276,8 +272,7 @@ local function setupPlayer(player)
 		sendToCheckpoint(player)
 		if firstSpawn then
 			firstSpawn = false
-			showOpening(player, character)
-			task.delay(6, showStory, player, tower.Value)
+			showOpening(player, character) -- no story gate on join; tower stories show on later towers
 		end
 	end
 	player.CharacterAdded:Connect(onCharacter)

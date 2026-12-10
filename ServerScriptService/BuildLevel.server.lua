@@ -118,6 +118,57 @@ local function makeDisappearing(p, phase)
 	end)
 end
 
+-- Safe levels: low see-through rails on both sides of every platform, so nobody can fall off.
+local function addRails(level, course, g)
+	for _, plat in ipairs(level.Platforms) do
+		local F = plat.Dir
+		local right = Vector3.new(F.Z, 0, -F.X)
+		local across = (F.Z ~= 0) and plat.Size.X or plat.Size.Z
+		local along = (F.Z ~= 0) and plat.Size.Z or plat.Size.X
+		for _, side in ipairs({ -1, 1 }) do
+			part({ Name = "Rail", Size = (F.Z ~= 0) and Vector3.new(0.4, 4, along) or Vector3.new(along, 4, 0.4),
+				Position = plat.Pos + right * side * (across / 2 + 0.2) + Vector3.new(0, plat.Size.Y / 2 + 2, 0),
+				Color = level.Theme, Material = Enum.Material.Glass, Transparency = 0.6, Parent = course,
+				Attributes = { Level = g } })
+		end
+	end
+end
+
+-- Starter coin: a low block on the Tower 1 pad with a coin on top, plus a burst for the first pickup
+local function buildStartCoin()
+	local sc = Levels.StartCoin
+	if not sc or coins:FindFirstChild("Coin_Start") then return end
+	-- rails on the start pad's back and sides (the front, +Z, leads into Level 1)
+	local pad = checkpoints:FindFirstChild("1")
+	if pad then
+		local half, top = pad.Size.X / 2, pad.Position.Y + pad.Size.Y / 2
+		for _, r in ipairs({
+			{ Vector3.new(pad.Size.X, 4, 0.4), Vector3.new(0, 0, -half - 0.2) },
+			{ Vector3.new(0.4, 4, pad.Size.Z), Vector3.new(half + 0.2, 0, 0) },
+			{ Vector3.new(0.4, 4, pad.Size.Z), Vector3.new(-half - 0.2, 0, 0) },
+		}) do
+			part({ Name = "PadRail", Size = r[1], Position = Vector3.new(pad.Position.X, top + 2, pad.Position.Z) + r[2],
+				Color = pad.Color, Material = Enum.Material.Glass, Transparency = 0.6, Parent = Workspace })
+		end
+	end
+	part({ Name = "StartBlock", Size = Vector3.new(4, 2, 4), Position = sc.Block,
+		Color = Color3.fromRGB(150, 110, 60), Material = Enum.Material.WoodPlanks, Parent = Workspace })
+	local coin = part({ Name = "Coin_Start", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 3, 3),
+		CFrame = CFrame.new(sc.Coin) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(255, 215, 0), Material = Enum.Material.Neon, CanCollide = false, Parent = coins })
+	local burst = Instance.new("ParticleEmitter") -- default texture, built into Roblox
+	burst.Name = "Burst"
+	burst.Enabled = false
+	burst.Color = ColorSequence.new(Color3.fromRGB(255, 215, 0))
+	burst.LightEmission = 1
+	burst.Size = NumberSequence.new(0.6, 0)
+	burst.Lifetime = NumberRange.new(0.4, 0.8)
+	burst.Speed = NumberRange.new(12, 20)
+	burst.SpreadAngle = Vector2.new(180, 180)
+	burst.Parent = coin
+	addLight(coin, Color3.fromRGB(255, 215, 0), 10)
+end
+
 -- Course --------------------------------------------------------------------
 if #checkpoints:GetChildren() == 0 then
 	local course = ensureFolder(Workspace, "Course")
@@ -157,6 +208,9 @@ if #checkpoints:GetChildren() == 0 then
 				addLight(strip, theme, 10)
 			end
 		end
+		if level.Safe then
+			addRails(level, course, g)
+		end
 		for n, pos in ipairs(level.CoinPositions) do
 			part({ Name = ("Coin_%d_%d"):format(g, n), Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 3, 3),
 				CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)),
@@ -193,6 +247,8 @@ if #checkpoints:GetChildren() == 0 then
 	end
 end
 
+buildStartCoin()
+
 if not Workspace:FindFirstChild("ChipmasterSpot") and Levels.Boss then
 	part({ Name = "ChipmasterSpot", Size = Vector3.new(4, 1, 4), CFrame = Levels.Boss.SpotCFrame,
 		Transparency = 1, CanCollide = false, Parent = Workspace })
@@ -215,9 +271,9 @@ if not Workspace:FindFirstChild("PrototypeChip") and Levels.Boss then
 	glow.Shadows = false
 	glow.Parent = chip
 	local beacon = Instance.new("BillboardGui") -- small marker so it reads from far below
-	beacon.Size = UDim2.fromOffset(60, 60)
+	beacon.Size = UDim2.fromOffset(40, 40)
 	beacon.LightInfluence = 0
-	beacon.AlwaysOnTop = false
+	beacon.AlwaysOnTop = true -- visible from the spawn pad: this is where you're headed
 	local dot = Instance.new("Frame")
 	dot.Size = UDim2.fromScale(1, 1)
 	dot.BackgroundColor3 = Color3.fromRGB(118, 255, 3)

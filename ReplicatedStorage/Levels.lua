@@ -35,8 +35,9 @@ local BOSS_NEON = Color3.fromRGB(118, 255, 3)
 --   narrow_beam:       beams are 1 stud wide; "wall" steps need a wall-jump
 local DESIGN = {
 	-- TOWER 1: tutorial. Big platforms, short gaps, slow timing.
-	{ Tower = 1, Mechanic = "disappearing_tile", Params = { Phase = 0.25 }, Coins = { 1, 3, 4 }, Steps = {
-		{ 4, 0, 0, 8, 8, "m" }, { 4, 1, 0, 8, 8, "m" }, { 4, 1, 2, 8, 8, "m" }, { 4, 1, -2, 8, 8, "m" }, { 4, 0, 0, 10, 10, "s" } } },
+	-- Level 1 is the first minute: one continuous railed walkway, no gaps, no timing, no way to fall.
+	{ Tower = 1, Mechanic = "walkway", Safe = true, Params = {}, Coins = { 1, 2, 3 }, Steps = {
+		{ 0, 0, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" }, { 0, 1, 0, 10, 10, "s" } } },
 	{ Tower = 1, Mechanic = "conveyor_reverse", Params = { Speed = 8 }, Coins = { 2, 3, 4 }, Steps = {
 		{ 4, 1, 0, 8, 8, "s" }, { 3, 0, 0, 8, 16, "m" }, { 4, 1, 0, 8, 8, "s" }, { 3, 0, 0, 8, 16, "m" }, { 4, 1, 0, 10, 10, "s" } } },
 	{ Tower = 1, Mechanic = "rotating_platform", Params = { Speed = 30 }, Coins = { 2, 3, 4 }, Steps = {
@@ -141,7 +142,10 @@ for g, def in ipairs(DESIGN) do
 		PlatformPositions = {},
 		Platforms = {},
 		CoinPositions = {},
-		DeathY = last.Top - 10, -- fall this far below the level's starting height and you're out
+		Safe = def.Safe or false, -- railed level: no gaps, can't fall
+		-- fall this far below the level's starting height and you're out; never below 5, so
+		-- landing on the ground under the tower always resets you
+		DeathY = math.max(last.Top - 10, 5),
 		CheckpointPos = (levelIndex == 1) and towerPads[def.Tower] or nil,
 		StoryBeat = (levelIndex == 1) and (towerStory[def.Tower] or "") or "",
 	}
@@ -192,6 +196,9 @@ local total = 0
 for _, level in ipairs(Levels) do
 	total += #level.CoinPositions
 end
-Levels.TotalCoins = total -- 54
+-- Starter coin: on a low block on the Tower 1 pad, 6 studs from spawn. The first-success moment.
+Levels.StartCoin = { Block = Vector3.new(6, start.Top + 1, 0), Coin = Vector3.new(6, start.Top + 4.5, 0) }
+total += 1
+Levels.TotalCoins = total -- 54 in the levels + 1 starter coin
 
 return Levels
