@@ -1,8 +1,12 @@
 -- GameManager (Script) -> put in ServerScriptService
--- Handles: leaderboard (Stage + Coins), checkpoints, kill bricks, coins.
+-- Handles: leaderboard (Stage, Coins, Squad), checkpoints, respawn, kill bricks, coins,
+-- story beats and companion-joined toasts.
+-- Stage = level index: reaching checkpoint N sets Stage to N. Progress lasts for the session.
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 -- Startup guard: BuildLevel creates these, so give it a few seconds
 local checkpoints = Workspace:WaitForChild("Checkpoints", 10) -- Parts named "1", "2", "3"...
@@ -15,11 +19,81 @@ for name, found in pairs({ Checkpoints = checkpoints, KillBricks = killBricks, C
 	end
 end
 
+local function loadModule(name)
+	local module = ReplicatedStorage:WaitForChild(name, 10)
+	if not module then
+		warn("[GameManager] Missing ReplicatedStorage ModuleScript '" .. name .. "'. Running without it.")
+		return nil
+	end
+	local ok, result = pcall(require, module)
+	if not ok then
+		warn("[GameManager] " .. name .. " failed to load: " .. tostring(result))
+		return nil
+	end
+	return result
+end
+local Story = loadModule("Story") or { Beats = {} }
+local Levels = loadModule("Levels") or {}
+
+-- On-screen text ----------------------------------------------------------
+local function getScreen(player)
+	local gui = player:FindFirstChildOfClass("PlayerGui")
+	if not gui then return end
+	local screen = gui:FindFirstChild("ObbyUI")
+	if not screen then
+		screen = Instance.new("ScreenGui")
+		screen.Name = "ObbyUI"
+		screen.ResetOnSpawn = false
+		screen.Parent = gui
+	end
+	return screen
+end
+
+-- Fades a text box in, holds it, then fades it out
+local function showText(player, slot, text, y, color, seconds)
+	local screen = getScreen(player)
+	if not screen or not text or text == "" then return end
+	local old = screen:FindFirstChild(slot)
+	if old then old:Destroy() end
+
+	local label = Instance.new("TextLabel")
+	label.Name = slot
+	label.Size = UDim2.new(0.7, 0, 0, 56)
+	label.Position = UDim2.new(0.15, 0, y, 0)
+	label.BackgroundColor3 = Color3.new(0, 0, 0)
+	label.BackgroundTransparency = 1
+	label.TextTransparency = 1
+	label.TextColor3 = color
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.TextWrapped = true
+	label.Text = text
+	label.Parent = screen
+
+	TweenService:Create(label, TweenInfo.new(0.6), { TextTransparency = 0, BackgroundTransparency = 0.4 }):Play()
+	task.delay(seconds, function()
+		if label.Parent then
+			local fade = TweenService:Create(label, TweenInfo.new(0.6), { TextTransparency = 1, BackgroundTransparency = 1 })
+			fade:Play()
+			fade.Completed:Wait()
+			label:Destroy()
+		end
+	end)
+end
+
+local function showStory(player, stage)
+	local level = Levels[stage]
+	local title = level and ("Stage " .. stage .. ": " .. level.Name .. "\n") or ""
+	showText(player, "Story", title .. (Story.Beats[stage] or ""), 0.68, Color3.new(1, 1, 1), 6)
+end
+
+-- Only real players count (companions have Humanoids too)
 local function getPlayer(hit)
 	local character = hit.Parent
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid and humanoid.Health > 0 then
-		return Players:GetPlayerFromCharacter(character), humanoid
+	local player = character and Players:GetPlayerFromCharacter(character)
+	if player and humanoid and humanoid.Health > 0 then
+		return player, humanoid
 	end
 end
 
@@ -27,8 +101,9 @@ local function getStats(player)
 	return player and player:FindFirstChild("leaderstats")
 end
 
--- Leaderboard -------------------------------------------------------------
+-- Players -----------------------------------------------------------------
 local function setupPlayer(player)
+	if player:FindFirstChild("leaderstats") then return end
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats" -- this exact name makes it show on the leaderboard
 
@@ -42,21 +117,46 @@ local function setupPlayer(player)
 	coinCount.Value = 0
 	coinCount.Parent = stats
 
+	local squad = Instance.new("IntValue")
+	squad.Name = "Squad" -- set by Companions.server.lua
+	squad.Value = 0
+	squad.Parent = stats
+
 	stats.Parent = player
+	player:SetAttribute("StartTime", os.clock())
+
+	stage.Changed:Connect(function(value)
+		showStory(player, value)
+	end)
+
+	local lastSquad = 0
+	squad.Changed:Connect(function(value)
+		if value > lastSquad then
+			local name = player:GetAttribute("LastCompanion") or "A new friend"
+			showText(player, "Toast", name .. " joined your squad!", 0.2, Color3.fromRGB(118, 255, 3), 3)
+		end
+		lastSquad = value
+	end)
 
 	-- Respawn at the player's latest checkpoint
+	local firstSpawn = true
 	local function onCharacter(character)
 		local cp = checkpoints:FindFirstChild(tostring(stage.Value))
 		if cp and cp:IsA("BasePart") then
 			local root = character:WaitForChild("HumanoidRootPart", 5)
-			if not root then return end
-			task.wait() -- let the character finish loading
-			root.CFrame = cp.CFrame + Vector3.new(0, 4, 0)
+			if root then
+				task.wait() -- let the character finish loading
+				root.CFrame = cp.CFrame + Vector3.new(0, 4, 0)
+			end
+		end
+		if firstSpawn then
+			firstSpawn = false
+			task.delay(2, showStory, player, stage.Value)
 		end
 	end
 	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
-		onCharacter(player.Character)
+		task.spawn(onCharacter, player.Character)
 	end
 end
 
@@ -78,17 +178,15 @@ local function forEachPart(folder, hook)
 	folder.ChildAdded:Connect(try)
 end
 
--- Checkpoints -------------------------------------------------------------
+-- Checkpoints: touching checkpoint N+1 moves you to Stage N+1 -------------
 forEachPart(checkpoints, function(cp)
 	cp.Touched:Connect(function(hit)
-		local player = getPlayer(hit)
-		local stats = getStats(player)
+		local stats = getStats((getPlayer(hit)))
 		if not stats then return end
 		local stage = stats.Stage
 		local number = tonumber(cp.Name)
 		if number and number == stage.Value + 1 then -- only advance one at a time
 			stage.Value = number
-			cp.BrickColor = BrickColor.new("Lime green")
 		end
 	end)
 end)
@@ -107,7 +205,7 @@ end)
 forEachPart(coins, function(coin)
 	local busy = false
 	coin.Touched:Connect(function(hit)
-		local stats = getStats(getPlayer(hit))
+		local stats = getStats((getPlayer(hit)))
 		if not stats or busy then return end
 		busy = true
 		stats.Coins.Value += 1
