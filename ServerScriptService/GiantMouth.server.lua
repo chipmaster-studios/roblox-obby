@@ -213,6 +213,124 @@ trigger.Touched:Connect(function(hit)
 	end
 	-- One win per session, so standing in the mouth can't farm coins
 end)
+-- Boss taunt: entering the arena (checkpoint "4") shows a line above The Chipmaster,
+-- only to that player, for 3 seconds. No voice, no name.
+local TAUNT = "You want the prototype? You'll have to go through me."
+local taunted = {}
+local checkpoints = Workspace:FindFirstChild("Checkpoints")
+local arena = checkpoints and checkpoints:WaitForChild("4", 10)
+if arena and arena:IsA("BasePart") then
+	arena.Touched:Connect(function(hit)
+		local player = Players:GetPlayerFromCharacter(hit.Parent)
+		if not player then return end
+		local now = os.clock()
+		if taunted[player] and now - taunted[player] < 30 then return end -- not every step
+		taunted[player] = now
+		local gui = player:FindFirstChildOfClass("PlayerGui")
+		if not gui then return end
+		local board = Instance.new("BillboardGui") -- in PlayerGui, so only this player sees it
+		board.Name = "ChipmasterTaunt"
+		board.Adornee = jaw
+		board.Size = UDim2.fromOffset(600, 90)
+		board.StudsOffsetWorldSpace = Vector3.new(0, 48, 0)
+		board.ResetOnSpawn = false
+		local l = Instance.new("TextLabel")
+		l.Size = UDim2.fromScale(1, 1)
+		l.BackgroundColor3 = Color3.new(0, 0, 0)
+		l.BackgroundTransparency = 0.3
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.Font = Enum.Font.GothamBold
+		l.TextScaled = true
+		l.TextWrapped = true
+		l.Text = TAUNT
+		l.Parent = board
+		board.Parent = gui
+		task.delay(3, function() board:Destroy() end)
+	end)
+end
+
+-- The prototype: touching the chip after jumping into the mouth gives the "Chip Thief"
+-- title on the leaderboard and a green neon trail.
+local GREEN = Color3.fromRGB(118, 255, 3)
+local thieves = {}
+
+local function addTrail(character)
+	local root = character and character:WaitForChild("HumanoidRootPart", 5)
+	if not root or root:FindFirstChild("ChipTrail") then return end
+	local a0 = Instance.new("Attachment")
+	a0.Name = "ChipTrailTop"
+	a0.Position = Vector3.new(0, 1, 0)
+	a0.Parent = root
+	local a1 = Instance.new("Attachment")
+	a1.Name = "ChipTrailBottom"
+	a1.Position = Vector3.new(0, -1, 0)
+	a1.Parent = root
+	local trail = Instance.new("Trail")
+	trail.Name = "ChipTrail"
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.Color = ColorSequence.new(GREEN)
+	trail.LightEmission = 1
+	trail.Lifetime = 0.6
+	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.Parent = root
+end
+
+local function showChipText(player)
+	local gui = player:FindFirstChildOfClass("PlayerGui")
+	if not gui then return end
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "PrototypeAcquired"
+	screen.ResetOnSpawn = false
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.new(0.7, 0, 0.1, 0)
+	l.Position = UDim2.new(0.15, 0, 0.75, 0)
+	l.BackgroundColor3 = Color3.new(0, 0, 0)
+	l.BackgroundTransparency = 0.25
+	l.TextColor3 = GREEN
+	l.Font = Enum.Font.GothamBlack
+	l.TextScaled = true
+	l.TextWrapped = true
+	l.Text = "Prototype acquired. The Chipmaster is not amused."
+	l.Parent = screen
+	screen.Parent = gui
+	task.delay(6, function() screen:Destroy() end)
+end
+
+local function onChipTouched(hit)
+	local player = Players:GetPlayerFromCharacter(hit.Parent)
+	if not player or not winners[player] or thieves[player] then return end -- must be inside the mouth first
+	thieves[player] = true
+	showChipText(player)
+	local stats = player:FindFirstChild("leaderstats")
+	local title = stats and stats:FindFirstChild("Title")
+	if title then title.Value = "Chip Thief" end
+	player:SetAttribute("ChipThief", true)
+	addTrail(player.Character)
+	player.CharacterAdded:Connect(addTrail)
+end
+
+local chip = Workspace:WaitForChild("PrototypeChip", 10)
+if chip then
+	chip.Touched:Connect(onChipTouched)
+	for _, d in ipairs(chip:GetDescendants()) do
+		if d:IsA("BasePart") then d.Touched:Connect(onChipTouched) end
+	end
+	-- slow spin so it reads as a pickup
+	local spin = Instance.new("NumberValue")
+	local baseCF = chip.CFrame
+	spin.Changed:Connect(function(v)
+		chip.CFrame = baseCF * CFrame.Angles(0, math.rad(v), 0)
+		local core = chip:FindFirstChild("PrototypeChipCore")
+		if core then core.CFrame = chip.CFrame end
+	end)
+	TweenService:Create(spin, TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Value = 360 }):Play()
+else
+	warn("[GiantMouth] PrototypeChip not found.")
+end
+
 Players.PlayerRemoving:Connect(function(player)
 	winners[player] = nil
+	thieves[player] = nil
+	taunted[player] = nil
 end)

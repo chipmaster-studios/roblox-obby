@@ -104,6 +104,54 @@ local function showText(player, text, seconds, slot, y)
 	end)
 end
 
+-- Opening line on first spawn: shows the goal in one sentence. Fades after 5 s, or as soon
+-- as the player starts moving. Never blocks movement.
+local OPENING = "The Chipmaster's factory is sealed. The prototype is inside. Get in, get the chip, get out."
+local function showOpening(player, character)
+	local gui = player:FindFirstChildOfClass("PlayerGui")
+	if not gui or gui:FindFirstChild("Opening") then return end
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "Opening"
+	screen.ResetOnSpawn = false
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.new(0.7, 0, 0.1, 0)
+	l.Position = UDim2.new(0.15, 0, 0.4, 0)
+	l.BackgroundColor3 = Color3.new(0, 0, 0)
+	l.BackgroundTransparency = 0.35
+	l.TextColor3 = Color3.fromRGB(118, 255, 3)
+	l.Font = Enum.Font.GothamBold
+	l.TextScaled = true
+	l.TextWrapped = true
+	l.Active = false -- clicks and touches pass through
+	l.Text = OPENING
+	l.Parent = screen
+	screen.Parent = gui
+
+	local gone = false
+	local moveConn
+	local function fadeOut()
+		if gone then return end
+		gone = true
+		if moveConn then moveConn:Disconnect() end
+		local fade = TweenService:Create(l, TweenInfo.new(0.6), { TextTransparency = 1, BackgroundTransparency = 1 })
+		fade:Play()
+		fade.Completed:Wait()
+		screen:Destroy()
+	end
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		task.delay(0.5, function() -- ignore the spawn teleport
+			if gone then return end
+			moveConn = humanoid:GetPropertyChangedSignal("MoveDirection"):Connect(function()
+				if humanoid.MoveDirection.Magnitude > 0 then
+					task.spawn(fadeOut)
+				end
+			end)
+		end)
+	end
+	task.delay(5, fadeOut)
+end
+
 local function showStory(player, tower)
 	local text = (tower > TOWERS) and Story.Boss or (Story.Towers and Story.Towers[tower])
 	showText(player, text, 5)
@@ -152,6 +200,11 @@ local function setupPlayer(player)
 	coinCount.Name = "Coins"
 	coinCount.Value = 0
 	coinCount.Parent = stats
+
+	local title = Instance.new("StringValue") -- earned titles, e.g. "Chip Thief" (set by GiantMouth)
+	title.Name = "Title"
+	title.Value = ""
+	title.Parent = stats
 
 	stats.Parent = player
 	player:SetAttribute("Level", 1)
@@ -213,7 +266,8 @@ local function setupPlayer(player)
 		sendToCheckpoint(player)
 		if firstSpawn then
 			firstSpawn = false
-			task.delay(2, showStory, player, tower.Value)
+			showOpening(player, character)
+			task.delay(6, showStory, player, tower.Value)
 		end
 	end
 	player.CharacterAdded:Connect(onCharacter)

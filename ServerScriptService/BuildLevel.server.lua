@@ -198,6 +198,35 @@ if not Workspace:FindFirstChild("ChipmasterSpot") and Levels.Boss then
 		Transparency = 1, CanCollide = false, Parent = Workspace })
 end
 
+-- The prototype: a glowing green chip hovering inside The Chipmaster's mouth, the goal of the
+-- whole climb. Its light spills out of the open mouth so it reads from Tower 3. GiantMouth
+-- handles touching it (only counts after a player has jumped into the mouth).
+if not Workspace:FindFirstChild("PrototypeChip") and Levels.Boss then
+	local chip = part({ Name = "PrototypeChip", Size = Vector3.new(8, 1.5, 6),
+		CFrame = Levels.Boss.SpotCFrame * CFrame.new(0, 26, -6),
+		Color = Color3.fromRGB(118, 255, 3), Material = Enum.Material.Neon,
+		CanCollide = false, Parent = Workspace })
+	part({ Name = "PrototypeChipCore", Size = Vector3.new(3, 1.7, 3), CFrame = chip.CFrame,
+		Color = Color3.fromRGB(30, 30, 30), Material = Enum.Material.Metal, CanCollide = false, Parent = chip })
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(118, 255, 3)
+	glow.Range = 60
+	glow.Brightness = 5
+	glow.Shadows = false
+	glow.Parent = chip
+	local beacon = Instance.new("BillboardGui") -- small marker so it reads from far below
+	beacon.Size = UDim2.fromOffset(60, 60)
+	beacon.LightInfluence = 0
+	beacon.AlwaysOnTop = false
+	local dot = Instance.new("Frame")
+	dot.Size = UDim2.fromScale(1, 1)
+	dot.BackgroundColor3 = Color3.fromRGB(118, 255, 3)
+	dot.BackgroundTransparency = 0.3
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(0.5, 0)
+	dot.Parent = beacon
+	beacon.Parent = chip
+end
+
 -- Conveyors flip direction every 3 seconds (colour shifts so players can read it)
 if #conveyors > 0 then
 	task.spawn(function()
