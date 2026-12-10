@@ -2,9 +2,8 @@
 
 Read this before changing anything in this repo. It applies to every dev's assistant equally.
 
-**Using ChatGPT?** It won't read this file on its own. Make a ChatGPT **Project** for Chipmaster
-Obby and paste this whole file into the Project's **Instructions** (or upload it as a Project
-file). Re-paste it when it changes. Codex, Cursor and Claude Code pick it up automatically.
+Codex, Claude Code and Cursor read this file automatically from the repo root. Only plain
+ChatGPT chat (not Codex) needs it pasted into a Project's Instructions.
 These are defaults, not rules. The devs decide, and anyone can change this file.
 
 ## The project
