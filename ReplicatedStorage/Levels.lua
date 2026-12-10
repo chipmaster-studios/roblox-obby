@@ -31,7 +31,7 @@ local LEVEL_COUNT, PER_TOWER = 18, 6
 -- Subsection switches (each Q commit turns one on)
 local LENGTH_SCALING = true -- Q2
 local DIFFICULTY_SCALING = true -- Q3
-local TEACHING = false -- Q4
+local TEACHING = true -- Q4
 local CHECKPOINT_SCALING = false -- Q5
 
 ---------------------------------------------------------------------------

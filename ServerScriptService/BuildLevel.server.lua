@@ -316,6 +316,37 @@ local function buildStartCoin()
 	addLight(coin, Color3.fromRGB(255, 215, 0), 10)
 end
 
+-- Teaching rule (hardcoded): every level must run
+--   start -> intro (new technique, safe) -> practice (new technique) -> test (previous level's
+--   technique, then the new one) -> run -> end,
+-- use only techniques it or an earlier level introduced, and introduce exactly one.
+-- A level that breaks this is reported in Output so it gets fixed before publishing.
+local function checkTeaching()
+	local order = { start = 1, intro = 2, practice = 3, test = 4, run = 5, checkpoint = 5, ["end"] = 6 }
+	local known = {}
+	for g, level in ipairs(Levels) do
+		local rank, problems, newOnes = 0, {}, {}
+		local prev = Levels.Techniques and Levels.Techniques[math.max(1, g - 1)]
+		for _, plat in ipairs(level.Platforms) do
+			local r = order[plat.Role] or 0
+			if r < rank then table.insert(problems, "role '" .. tostring(plat.Role) .. "' out of order") end
+			rank = math.max(rank, r)
+			if plat.Role == "intro" or plat.Role == "practice" then
+				if plat.Tech ~= level.NewTechnique then table.insert(problems, plat.Role .. " is not the new technique") end
+			end
+			if plat.Tech and plat.Tech ~= level.NewTechnique and not known[plat.Tech] and plat.Tech ~= prev then
+				table.insert(problems, "uses '" .. plat.Tech .. "' before it was introduced")
+			end
+		end
+		known[level.NewTechnique or ""] = true
+		for t in pairs(known) do newOnes[t] = true end
+		if #problems > 0 then
+			warn(("[BuildLevel] Level %d breaks the teaching rule: %s"):format(g, table.concat(problems, "; ")))
+		end
+	end
+end
+checkTeaching()
+
 -- Course --------------------------------------------------------------------
 if #checkpoints:GetChildren() == 0 then
 	local course = ensureFolder(Workspace, "Course")
@@ -362,7 +393,12 @@ if #checkpoints:GetChildren() == 0 then
 			elseif kind == "laser" then
 				p.Material, p.Color = Enum.Material.Metal, dim(theme)
 				makeLaser(p, plat, tn.Laser, g, plat.Safe or false, course, tn.LaserPause)
-			elseif kind == "wall" then
+			end
+			-- safe introduction: a catch floor under (and before) every intro step
+			if plat.Safe and kind ~= "wall" and kind ~= "truss" then
+				makeNet(plat, (kind == "slide") and tn.SlideAmp or 0, theme, course, g)
+			end
+			if kind == "wall" then
 				p.Color = theme
 				p:SetAttribute("WallJump", true)
 				-- white strip on the wall face; TowerClient makes it glow as you get close
