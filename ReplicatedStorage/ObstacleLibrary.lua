@@ -634,5 +634,175 @@ def("checkpoint", "UTILITY", 1, { Width = 10, Rise = 1 },
 			Color = Color3.fromRGB(118, 255, 3), Material = Enum.Material.Neon, CanCollide = false })
 	end)
 
+---------------------------------------------------------------------------
+-- PENDULUMS (Timing). Motion is a pure function of server time (sine on Heartbeat), so every
+-- player sees the same phase.
+-- Carries player: HingeConstraint motor, unanchored platform.
+-- If jitter exceeds 0.5 studs at the rider position, fall back to
+-- anchored platform + per-frame HumanoidRootPart velocity match.
+-- -> FALLBACK IN USE: a Heartbeat sine can't drive a free hinge motor deterministically, and the
+--    earlier unanchored spinning bar was unstable, so platforms are ANCHORED, moved by CFrame each
+--    frame, and their AssemblyLinearVelocity is set to the frame's motion so riders are carried
+--    (same method as the slides/rotating ring). Platforms stay level; the arm shows the swing.
+---------------------------------------------------------------------------
+local function serverTime()
+	return workspace:GetServerTimeNow()
+end
+
+-- Builds one pendulum: anchored pivot + arm + level platform. swingDir = unit vector of the swing.
+-- Returns an update(angleRadians, dt) function and the platform.
+local function pendulum(m, pivotCF, armLength, swingDir, platSize, color)
+	local pivot = P(m, { Name = "Pivot", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), CFrame = pivotCF,
+		Color = Color3.fromRGB(90, 90, 100), Material = Enum.Material.Neon, CanCollide = false })
+	local light = Instance.new("PointLight")
+	light.Range, light.Brightness, light.Color = 14, 0.5, Color3.fromRGB(255, 200, 120)
+	light.Parent = pivot
+	local arm = P(m, { Name = "Arm", Size = Vector3.new(0.4, armLength, 0.4), CFrame = pivotCF * CFrame.new(0, -armLength / 2, 0),
+		Color = Color3.fromRGB(60, 60, 70), CanCollide = false, CanTouch = false })
+	local plat = P(m, { Name = "PendulumPlatform", Size = platSize, CFrame = pivotCF * CFrame.new(0, -armLength - 0.5, 0),
+		Color = color, Material = Enum.Material.Metal })
+	local pivotPos = pivotCF.Position
+	local function update(theta, dt)
+		local offset = swingDir * (math.sin(theta) * armLength) - Vector3.new(0, math.cos(theta) * armLength + 0.5, 0)
+		local newPos = pivotPos + offset
+		local old = plat.Position
+		plat.CFrame = CFrame.new(newPos) * pivotCF.Rotation -- stays level
+		plat.AssemblyLinearVelocity = (newPos - old) / math.max(dt, 1 / 240) -- carry the rider
+		arm.CFrame = CFrame.lookAt(pivotPos + offset / 2, pivotPos + offset) * CFrame.Angles(math.rad(90), 0, 0)
+	end
+	return update, plat, light
+end
+
+local function running(m, fn)
+	task.spawn(function()
+		while m.Parent == nil do task.wait(0.2) end
+		while m.Parent do
+			local dt = RunService.Heartbeat:Wait()
+			fn(serverTime(), dt)
+		end
+	end)
+end
+
+-- pendulum_crescendo: one platform; swing amplitude ramps 25 -> 65 deg, then 65-75 deg LETHAL
+-- (red neon) for the last second, snaps back. Pivot glows brighter as amplitude grows.
+def("pendulum_crescendo", "TIMING", 4,
+	{ Width = 6, Gap = 4, ArmLength = 10, SafeAmplitude = 25, PeakAmplitude = 65, RampSeconds = 3, LethalSeconds = 1, Period = 2 },
+	function(p) return { Length = 30, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, 30, 0, w, p)
+		local L = p.ArmLength
+		local update, plat, light = pendulum(m, at(o, 15, L + 0.5, 0), L, o.LookVector, Vector3.new(w, 1, 4), Color3.fromRGB(120, 120, 130))
+		local base = plat.Color
+		local SAFE_T, RAMP, LETHAL = 2, p.RampSeconds, p.LethalSeconds
+		local cycle = SAFE_T + RAMP + LETHAL
+		local lethalNow = false
+		plat.Touched:Connect(function(hit)
+			local c = charOf(hit)
+			if c and lethalNow then hurt(c, p) end
+		end)
+		running(m, function(t, dt)
+			local tau = t % cycle
+			local amp
+			if tau < SAFE_T then
+				amp = p.SafeAmplitude
+			elseif tau < SAFE_T + RAMP then
+				amp = p.SafeAmplitude + (p.PeakAmplitude - p.SafeAmplitude) * (tau - SAFE_T) / RAMP
+			else
+				amp = p.PeakAmplitude + 10 * (tau - SAFE_T - RAMP) / LETHAL
+			end
+			local wasLethal = lethalNow
+			lethalNow = tau >= SAFE_T + RAMP
+			local warning = (not lethalNow) and tau >= SAFE_T + RAMP - 0.5 -- 0.5 s flash before lethal
+			if lethalNow then
+				plat.Color, plat.Material = DANGER, Enum.Material.Neon
+			elseif warning then
+				plat.Color = (math.floor(tau * 10) % 2 == 0) and FLASH or DANGER
+				plat.Material = Enum.Material.Neon
+			else
+				plat.Color, plat.Material = base, Enum.Material.Metal
+			end
+			light.Brightness = 0.5 + 4 * (amp - p.SafeAmplitude) / (p.PeakAmplitude + 10 - p.SafeAmplitude)
+			update(math.rad(amp) * math.sin(2 * math.pi * t / p.Period), dt)
+			if lethalNow then -- standing riders don't re-fire Touched: check positions too
+				for _, plr in ipairs(Players:GetPlayers()) do
+					local c = plr.Character
+					local root = c and c:FindFirstChild("HumanoidRootPart")
+					if root then
+						local rel = plat.CFrame:PointToObjectSpace(root.Position)
+						if math.abs(rel.X) < plat.Size.X / 2 + 0.5 and math.abs(rel.Z) < plat.Size.Z / 2 + 0.5 and rel.Y > 0 and rel.Y < 4.5 then
+							hurt(c, p)
+						end
+					end
+				end
+			end
+			if wasLethal and not lethalNow then plat.Color = base end
+		end)
+	end)
+
+-- pendulum_chain: 3-5 pendulums across a gap, same period, each 0.35 s behind the last
+-- (a travelling wave). Hop at each crest; an orb under each platform brightens at its crest.
+def("pendulum_chain", "TIMING", 4,
+	{ Width = 6, Gap = 4, Count = 4, Period = 2, PhaseOffset = 0.35, ArmLength = 10, Amplitude = 30 },
+	function(p)
+		local n = math.clamp(p.Count or 4, 3, 5)
+		return { Length = 30 + 11 * (n - 1), Rise = 0, MinRise = 0, ExitWidth = width(p, 6) }
+	end,
+	function(m, o, p)
+		local n = math.clamp(p.Count or 4, 3, 5)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, 30 + 11 * (n - 1), 0, w, p)
+		local L = p.ArmLength
+		local amp = math.rad(p.Safe and 22 or p.Amplitude)
+		local items = {}
+		for i = 1, n do
+			local update, plat = pendulum(m, at(o, 15 + 11 * (i - 1), L + 0.5, 0), L, o.LookVector, Vector3.new(w, 1, 4), p.Color)
+			local orb = P(m, { Name = "CrestOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(1, 1, 1),
+				CFrame = plat.CFrame * CFrame.new(0, -1, 0), Color = Color3.fromRGB(255, 220, 40),
+				Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
+			table.insert(items, { update = update, plat = plat, orb = orb, lag = (i - 1) * p.PhaseOffset })
+		end
+		running(m, function(t, dt)
+			for _, it in ipairs(items) do
+				local s = math.sin(2 * math.pi * (t - it.lag) / p.Period)
+				it.update(amp * s, dt)
+				it.orb.CFrame = it.plat.CFrame * CFrame.new(0, -1, 0)
+				it.orb.Transparency = 0.8 - 0.8 * math.abs(s) -- bright at a crest
+			end
+		end)
+	end)
+
+-- pendulum_drift: two 4-wide pendulums swinging SIDEWAYS, periods 2.0 s and 2.5 s (they line up
+-- about every 10 s). Both turn green when their phase difference is under 0.2 s: cross then.
+def("pendulum_drift", "TIMING", 5,
+	{ Width = 6, Gap = 3, PeriodA = 2, PeriodB = 2.5, ArmLength = 10, PlatformWidth = 4, Amplitude = 30 },
+	function(p) return { Length = 29, Rise = 0, MinRise = 0, ExitWidth = 12 } end,
+	function(m, o, p)
+		slab(m, o, 0, 6, 0, 12, { Color = p.Color })
+		exitPad(m, o, 29, 0, 12, p)
+		local L, pw = p.ArmLength, p.PlatformWidth
+		local amp = math.rad(p.Amplitude)
+		local GREY, GREEN = Color3.fromRGB(130, 130, 140), Color3.fromRGB(60, 255, 90)
+		local upA, platA = pendulum(m, at(o, 11, L + 0.5, 0), L, o.RightVector, Vector3.new(pw, 1, 4), GREY)
+		local upB, platB = pendulum(m, at(o, 18, L + 0.5, 0), L, o.RightVector, Vector3.new(pw, 1, 4), GREY)
+		running(m, function(t, dt)
+			upA(amp * math.sin(2 * math.pi * t / p.PeriodA), dt)
+			upB(amp * math.sin(2 * math.pi * t / p.PeriodB), dt)
+			-- phase difference in seconds (phase fraction gap x the mean period)
+			local d = math.abs((t / p.PeriodA) % 1 - (t / p.PeriodB) % 1)
+			d = math.min(d, 1 - d) * (p.PeriodA + p.PeriodB) / 2
+			local c = (d < 0.2) and GREEN or GREY
+			platA.Color, platB.Color = c, c
+			platA.Material = (d < 0.2) and Enum.Material.Neon or Enum.Material.Metal
+			platB.Material = platA.Material
+		end)
+	end)
+
+-- crescendo and drift have no safe teaching mode (spec: TeachSafe false)
+Lib.pendulum_crescendo.TeachSafe = false
+Lib.pendulum_drift.TeachSafe = false
+
 Lib.Entries = entries
 return Lib
