@@ -564,6 +564,38 @@ navigateLevel.OnServerEvent:Connect(function(player, step)
 	end
 end)
 
+
+-- Validate wall-jump reports and issue a one-use pass for that wall's exit gate.
+local wallJumpSuccess = ReplicatedStorage:FindFirstChild("WallJumpSuccess") or Instance.new("RemoteEvent")
+wallJumpSuccess.Name = "WallJumpSuccess"
+wallJumpSuccess.Parent = ReplicatedStorage
+local wallJumpReports = setmetatable({}, { __mode = "k" })
+wallJumpSuccess.OnServerEvent:Connect(function(player, wall)
+	if typeof(wall) ~= "Instance" or not wall:IsA("BasePart") or not wall:IsDescendantOf(course) then return end
+	if wall:GetAttribute("WallJump") ~= true then return end
+	local key = wall:GetAttribute("WallJumpKey")
+	if type(key) ~= "string" then return end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then return end
+	if humanoid.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Y < 10 then return end
+	local currentLevel = player:GetAttribute("Floor") == 2
+		and player:GetAttribute("F2Level") or player:GetAttribute("Level")
+	local wallLevel = wall:GetAttribute("F2Level") or wall:GetAttribute("Level")
+	if currentLevel and wallLevel and currentLevel ~= wallLevel then return end
+	local localPos = wall.CFrame:PointToObjectSpace(root.Position)
+	local half = wall.Size / 2
+	local dx = math.max(math.abs(localPos.X) - half.X, 0)
+	local dy = math.max(math.abs(localPos.Y) - half.Y, 0)
+	local dz = math.max(math.abs(localPos.Z) - half.Z, 0)
+	if math.sqrt(dx * dx + dy * dy + dz * dz) > 6 then return end
+	if wallJumpReports[player] and os.clock() - wallJumpReports[player] < 0.25 then return end
+	wallJumpReports[player] = os.clock()
+	player:SetAttribute("WallJumpPass", key)
+end)
+Players.PlayerRemoving:Connect(function(player) wallJumpReports[player] = nil end)
+
 local function hookCheckpoint(cp)
 	local index = cp:GetAttribute("CP")
 	if not index then return end
