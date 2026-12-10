@@ -418,7 +418,11 @@ forEachPart(checkpoints, function(cp)
 		local stats = getStats(player)
 		if not stats then return end
 		local number = tonumber(cp.Name)
-		if number and number == stats.Tower.Value + 1 then -- only advance one tower at a time
+		-- server-side: only the next checkpoint in sequence, and only if the character is
+		-- actually standing near it (stops remote/exploit touches from skipping ahead)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local near = root and (root.Position - cp.Position).Magnitude <= math.max(cp.Size.X, cp.Size.Z) / 2 + 10
+		if number and near and number == stats.Tower.Value + 1 then -- only advance one tower at a time
 			stats.Tower.Value = number
 			player:SetAttribute("Level", firstLevel(number))
 			cp.CheckpointSound:Play()
