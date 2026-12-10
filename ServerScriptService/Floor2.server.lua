@@ -289,7 +289,15 @@ end)
 -- Studio / owner shortcut for testing: chat "/floor2"
 local function trusted(player)
 	if RunService:IsStudio() then return true end
-	return game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
+	return (function()
+		if game.CreatorType == Enum.CreatorType.Group then
+			local ok, rank = pcall(function() return player:GetRankInGroup(game.CreatorId) end)
+			if ok and rank == 255 then return true end
+			local ok2, role = pcall(function() return player:GetRoleInGroup(game.CreatorId) end)
+			return ok2 and role == "Admin"
+		end
+		return player.UserId == game.CreatorId
+	end)()
 end
 Players.PlayerAdded:Connect(function(player)
 	player.Chatted:Connect(function(msg)

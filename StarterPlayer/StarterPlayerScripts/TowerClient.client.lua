@@ -93,6 +93,12 @@ end
 local FLY_NAMES = { jolpu90 = true } -- extra testers allowed by username
 local function canFly()
 	if FLY_NAMES[string.lower(player.Name)] then return true end
+	if game.CreatorType == Enum.CreatorType.Group then
+		local ok, rank = pcall(function() return player:GetRankInGroup(game.CreatorId) end)
+		if ok and rank == 255 then return true end
+		local ok2, role = pcall(function() return player:GetRoleInGroup(game.CreatorId) end)
+		return ok2 and role == "Admin"
+	end
 	if game.CreatorType ~= Enum.CreatorType.User then return false end
 	if player.UserId == game.CreatorId then return true end
 	local ok, isFriend = pcall(function() return player:IsFriendsWith(game.CreatorId) end)

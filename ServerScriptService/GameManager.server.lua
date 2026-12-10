@@ -440,7 +440,17 @@ local FLY_NAMES = { jolpu90 = true }
 local function trusted(player)
 	if trustedCache[player] == nil then
 		local ok = FLY_NAMES[string.lower(player.Name)] or false
-		if not ok and game.CreatorType == Enum.CreatorType.User then
+		if not ok and game.CreatorType == Enum.CreatorType.Group then
+			ok = (function()
+				if game.CreatorType == Enum.CreatorType.Group then
+					local ok, rank = pcall(function() return player:GetRankInGroup(game.CreatorId) end)
+					if ok and rank == 255 then return true end
+					local ok2, role = pcall(function() return player:GetRoleInGroup(game.CreatorId) end)
+					return ok2 and role == "Admin"
+				end
+				return player.UserId == game.CreatorId
+			end)()
+		elseif not ok and game.CreatorType == Enum.CreatorType.User then
 			if player.UserId == game.CreatorId then
 				ok = true
 			else
@@ -461,7 +471,15 @@ ownerCP.Name = "OwnerCheckpoint"
 ownerCP.Parent = ReplicatedStorage
 local function isOwner(player)
 	if game:GetService("RunService"):IsStudio() then return true end
-	return game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
+	return (function()
+		if game.CreatorType == Enum.CreatorType.Group then
+			local ok, rank = pcall(function() return player:GetRankInGroup(game.CreatorId) end)
+			if ok and rank == 255 then return true end
+			local ok2, role = pcall(function() return player:GetRoleInGroup(game.CreatorId) end)
+			return ok2 and role == "Admin"
+		end
+		return player.UserId == game.CreatorId
+	end)()
 end
 ownerCP.OnServerEvent:Connect(function(player, step)
 	if not isOwner(player) or player:GetAttribute("Floor") == 2 then return end

@@ -7,7 +7,15 @@ local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local isOwner = RunService:IsStudio()
-	or (game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId)
+	or (function()
+	if game.CreatorType == Enum.CreatorType.Group then
+		local ok, rank = pcall(function() return player:GetRankInGroup(game.CreatorId) end)
+		if ok and rank == 255 then return true end
+		local ok2, role = pcall(function() return player:GetRoleInGroup(game.CreatorId) end)
+		return ok2 and role == "Admin"
+	end
+	return player.UserId == game.CreatorId
+end)()
 if not isOwner then return end
 
 local ev = ReplicatedStorage:WaitForChild("OwnerCheckpoint", 30)
