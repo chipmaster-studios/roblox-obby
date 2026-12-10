@@ -1,6 +1,7 @@
 -- GiantMouth (Script) -> put in ServerScriptService
 -- Builds THE CHIPMASTER at the end of the course: a giant tech boss in a black leather jacket,
--- holding a glowing graphics card, with a chomping jaw. Jump into his mouth to win.
+-- holding a glowing graphics card. His jaw stays shut until a player lands on the last tile of
+-- the boss run (a part with attribute OpensJaw), then opens for a few seconds. Jump in to win.
 --
 -- Setup: put one Anchored Part named "ChipmasterSpot" in Workspace where he should stand.
 -- His face points the way the Part's FRONT faces (use the Move tool and check the front arrow),
@@ -67,7 +68,7 @@ part("HairFront", Vector3.new(42, 4, 6), CFrame.new(0, 51, -19), Color3.fromRGB(
 -- Glowing graphics card held up beside him
 part("Arm", Vector3.new(8, 20, 8), CFrame.new(40, 16, -6), LEATHER)
 local gpu = part("GPU", Vector3.new(20, 5, 10), CFrame.new(40, 29, -6), Color3.fromRGB(60, 60, 60))
-part("GPUGlow", Vector3.new(20.2, 1, 10.2), CFrame.new(40, 29, -6), Color3.fromRGB(118, 255, 3), { Material = Enum.Material.Neon })
+part("GPUGlow", Vector3.new(20.2, 1, 10.2), CFrame.new(40, 29, -6), Color3.fromRGB(118, 255, 3), { Material = Enum.Material.Neon }):SetAttribute("BossAccent", true)
 local light = Instance.new("PointLight")
 light.Color = Color3.fromRGB(118, 255, 3)
 light.Range = 30
@@ -100,27 +101,49 @@ sign.Parent = jaw
 model.PrimaryPart = jaw
 model.Parent = Workspace
 
--- Jaw chomp: snaps up, then slowly opens. Players have about 3 seconds to jump in.
+-- Jaw: shut by default. Landing on the last tile of the boss run (attribute OpensJaw)
+-- opens it for OPEN_SECONDS, then it snaps shut again.
+local OPEN_SECONDS = 4
 local open = jaw.CFrame
 local shut = open * CFrame.new(0, 7, 0)
-local jawOpen = true
+local jawOpen = false
+jaw.CFrame = shut
 local chomp = Instance.new("Sound")
 chomp.SoundId = "rbxasset://sounds/swordlunge.wav" -- built into the Roblox client, not an uploaded asset
 chomp.Volume = 1
 chomp.RollOffMaxDistance = 300
 chomp.Parent = jaw
-task.spawn(function()
-	while true do
+
+local openToken = 0
+local function openJaw()
+	openToken += 1
+	local token = openToken
+	if not jawOpen then
+		jawOpen = true
+		TweenService:Create(jaw, TweenInfo.new(0.5), { CFrame = open }):Play()
+	end
+	task.delay(OPEN_SECONDS, function()
+		if token ~= openToken then return end -- someone re-opened it meanwhile
 		jawOpen = false
 		chomp:Play()
 		TweenService:Create(jaw, TweenInfo.new(0.3, Enum.EasingStyle.Back), { CFrame = shut }):Play()
-		task.wait(0.8)
-		TweenService:Create(jaw, TweenInfo.new(1), { CFrame = open }):Play()
-		task.wait(0.8)
-		jawOpen = true
-		task.wait(2.2)
+	end)
+end
+
+local course = Workspace:WaitForChild("Course", 10)
+if course then
+	local function hook(p)
+		if p:IsA("BasePart") and p:GetAttribute("OpensJaw") then
+			p.Touched:Connect(function(hit)
+				if Players:GetPlayerFromCharacter(hit.Parent) then
+					openJaw()
+				end
+			end)
+		end
 	end
-end)
+	for _, p in ipairs(course:GetChildren()) do hook(p) end
+	course.ChildAdded:Connect(hook)
+end
 
 -- GPU slowly pulses
 task.spawn(function()
@@ -140,14 +163,12 @@ trigger.Touched:Connect(function(hit)
 	winners[player] = true
 
 	local stats = player:FindFirstChild("leaderstats")
-	if stats then
-		stats.Coins.Value += 100
-	end
 
 	-- Win screen for the winner: time and coins
 	local started = player:GetAttribute("StartTime")
 	local seconds = started and math.floor(os.clock() - started) or 0
 	local coinsNow = stats and stats.Coins.Value or 0
+	local total = player:GetAttribute("TotalCoins") or 54
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	if playerGui and not playerGui:FindFirstChild("WinScreen") then
 		local screen = Instance.new("ScreenGui")
@@ -162,14 +183,14 @@ trigger.Touched:Connect(function(hit)
 		panel.Font = Enum.Font.GothamBlack
 		panel.TextScaled = true
 		panel.TextWrapped = true
-		panel.Text = ("YOU BEAT THE CHIPMASTER!\nTime: %d:%02d\nCoins: %d\n\nThe city's lights are yours again."):format(seconds // 60, seconds % 60, coinsNow)
+		panel.Text = ("YOU BEAT THE CHIPMASTER!\nTime: %d:%02d\nCoins: %d / %d\n\nThe city's lights are yours again."):format(seconds // 60, seconds % 60, coinsNow, total)
 		panel.Parent = screen
 		screen.Parent = playerGui
 		task.delay(8, function() screen:Destroy() end)
 	end
 
 	-- Banner for everyone (replaces the deprecated Message object)
-	local text = player.DisplayName .. " got eaten by THE CHIPMASTER with their whole squad! (+100 coins)"
+	local text = player.DisplayName .. " jumped into THE CHIPMASTER's mouth and won!"
 	for _, p in ipairs(Players:GetPlayers()) do
 		local gui = p:FindFirstChildOfClass("PlayerGui")
 		if gui then

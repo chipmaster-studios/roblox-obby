@@ -38,7 +38,7 @@ The script builds him for you: leather jacket, glasses, a glowing graphics card 
 
 ## 4. Test
 Press **Play** (F5). Check that:
-- Stage and Coins show at the top right
+- Tower, level and coins show at the top of the screen
 - Touching red parts makes you respawn at your last checkpoint
 - Coins add +1, disappear, and come back 10 seconds later
 

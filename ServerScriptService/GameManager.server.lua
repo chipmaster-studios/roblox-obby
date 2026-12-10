@@ -1,18 +1,20 @@
 -- GameManager (Script) -> put in ServerScriptService
--- Handles: leaderboard (Stage, Coins, Squad), checkpoints, respawn, kill bricks, coins,
--- story beats and companion-joined toasts.
--- Stage = level index: reaching checkpoint N sets Stage to N. Progress lasts for the session.
+-- Handles: leaderboard (Tower, Coins), tower checkpoints, falling (DeathY), respawn,
+-- one-time coins, HUD and tower-start story lines.
+--
+-- Checkpoints exist only at tower starts. Fall anywhere in a tower and you go back to that
+-- tower's start. The boss run (Tower 4 = arena) sends you back to the arena pad.
+-- Player attribute "Level" = which level you're on (1..18, 19 = boss run), used for DeathY and the HUD.
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
--- Startup guard: BuildLevel creates these, so give it a few seconds
-local checkpoints = Workspace:WaitForChild("Checkpoints", 10) -- Parts named "1", "2", "3"...
-local killBricks = Workspace:WaitForChild("KillBricks", 10)
+local checkpoints = Workspace:WaitForChild("Checkpoints", 10) -- "1".."3" tower pads, "4" boss arena
 local coins = Workspace:WaitForChild("Coins", 10)
-for name, found in pairs({ Checkpoints = checkpoints, KillBricks = killBricks, Coins = coins }) do
+local course = Workspace:WaitForChild("Course", 10)
+for name, found in pairs({ Checkpoints = checkpoints, Coins = coins, Course = course }) do
 	if not found then
 		warn("[GameManager] Missing Workspace folder '" .. name .. "'. Add BuildLevel or create it. GameManager disabled.")
 		return
@@ -32,8 +34,25 @@ local function loadModule(name)
 	end
 	return result
 end
-local Story = loadModule("Story") or { Beats = {} }
+local Story = loadModule("Story") or {}
 local Levels = loadModule("Levels") or {}
+local PER_TOWER = Levels.LevelsPerTower or 6
+local TOWERS = Levels.TowerCount or 3
+local BOSS_LEVEL = TOWERS * PER_TOWER + 1
+local TOTAL_COINS = Levels.TotalCoins or 54
+
+local function firstLevel(tower)
+	return (tower > TOWERS) and BOSS_LEVEL or (tower - 1) * PER_TOWER + 1
+end
+local function towerOf(level)
+	return (level >= BOSS_LEVEL) and TOWERS + 1 or math.ceil(level / PER_TOWER)
+end
+local function deathY(level)
+	if level >= BOSS_LEVEL then
+		return Levels.Boss and Levels.Boss.DeathY or -50
+	end
+	return Levels[level] and Levels[level].DeathY or -50
+end
 
 -- On-screen text ----------------------------------------------------------
 local function getScreen(player)
@@ -49,42 +68,44 @@ local function getScreen(player)
 	return screen
 end
 
+local function label(screen, name, size, pos, transparency)
+	local l = Instance.new("TextLabel")
+	l.Name = name
+	l.Size = size
+	l.Position = pos
+	l.BackgroundColor3 = Color3.new(0, 0, 0)
+	l.BackgroundTransparency = transparency
+	l.TextColor3 = Color3.new(1, 1, 1)
+	l.Font = Enum.Font.GothamBold
+	l.TextScaled = true
+	l.TextWrapped = true
+	l.Parent = screen
+	return l
+end
+
 -- Fades a text box in, holds it, then fades it out
-local function showText(player, slot, text, y, color, seconds)
+local function showText(player, text, seconds)
 	local screen = getScreen(player)
 	if not screen or not text or text == "" then return end
-	local old = screen:FindFirstChild(slot)
+	local old = screen:FindFirstChild("Story")
 	if old then old:Destroy() end
-
-	local label = Instance.new("TextLabel")
-	label.Name = slot
-	label.Size = UDim2.new(0.7, 0, 0.08, 0) -- scale, so it reads on a TV as well as a phone
-	label.Position = UDim2.new(0.15, 0, y, 0)
-	label.BackgroundColor3 = Color3.new(0, 0, 0)
-	label.BackgroundTransparency = 1
-	label.TextTransparency = 1
-	label.TextColor3 = color
-	label.Font = Enum.Font.GothamBold
-	label.TextScaled = true
-	label.TextWrapped = true
-	label.Text = text
-	label.Parent = screen
-
-	TweenService:Create(label, TweenInfo.new(0.6), { TextTransparency = 0, BackgroundTransparency = 0.4 }):Play()
+	local l = label(screen, "Story", UDim2.new(0.7, 0, 0.08, 0), UDim2.new(0.15, 0, 0.7, 0), 1)
+	l.TextTransparency = 1
+	l.Text = text
+	TweenService:Create(l, TweenInfo.new(0.6), { TextTransparency = 0, BackgroundTransparency = 0.4 }):Play()
 	task.delay(seconds, function()
-		if label.Parent then
-			local fade = TweenService:Create(label, TweenInfo.new(0.6), { TextTransparency = 1, BackgroundTransparency = 1 })
+		if l.Parent then
+			local fade = TweenService:Create(l, TweenInfo.new(0.6), { TextTransparency = 1, BackgroundTransparency = 1 })
 			fade:Play()
 			fade.Completed:Wait()
-			label:Destroy()
+			l:Destroy()
 		end
 	end)
 end
 
-local function showStory(player, stage)
-	local level = Levels[stage]
-	local title = level and ("Stage " .. stage .. ": " .. level.Name .. "\n") or ""
-	showText(player, "Story", title .. (Story.Beats[stage] or ""), 0.68, Color3.new(1, 1, 1), 6)
+local function showStory(player, tower)
+	local text = (tower > TOWERS) and Story.Boss or (Story.Towers and Story.Towers[tower])
+	showText(player, text, 5)
 end
 
 -- Only real players count (companions have Humanoids too)
@@ -101,79 +122,79 @@ local function getStats(player)
 	return player and player:FindFirstChild("leaderstats")
 end
 
+local function sendToCheckpoint(player)
+	local stats = getStats(player)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not stats or not root then return end
+	local tower = stats.Tower.Value
+	local cp = checkpoints:FindFirstChild(tostring(tower))
+	if cp then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = cp.CFrame + Vector3.new(0, 4, 0)
+	end
+	player:SetAttribute("Level", firstLevel(tower))
+end
+
 -- Players -----------------------------------------------------------------
 local function setupPlayer(player)
 	if player:FindFirstChild("leaderstats") then return end
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats" -- this exact name makes it show on the leaderboard
 
-	local stage = Instance.new("IntValue")
-	stage.Name = "Stage"
-	stage.Value = 1
-	stage.Parent = stats
+	local tower = Instance.new("IntValue")
+	tower.Name = "Tower"
+	tower.Value = 1
+	tower.Parent = stats
 
 	local coinCount = Instance.new("IntValue")
 	coinCount.Name = "Coins"
 	coinCount.Value = 0
 	coinCount.Parent = stats
 
-	local squad = Instance.new("IntValue")
-	squad.Name = "Squad" -- set by Companions.server.lua
-	squad.Value = 0
-	squad.Parent = stats
-
 	stats.Parent = player
+	player:SetAttribute("Level", 1)
 	player:SetAttribute("StartTime", os.clock())
+	player:SetAttribute("TotalCoins", TOTAL_COINS)
 
-	-- HUD: minimal top-centre Stage + coin counter
+	-- HUD: "Tower 1 / 3" with the level small below, and a coin counter
 	player:WaitForChild("PlayerGui", 10)
 	local screen = getScreen(player)
-	if screen and not screen:FindFirstChild("HUD") then
-		local hud = Instance.new("TextLabel")
-		hud.Name = "HUD"
-		hud.Size = UDim2.new(0.3, 0, 0.06, 0) -- scale-based; was 32px, too small on a TV
-		hud.Position = UDim2.new(0.35, 0, 0.01, 0)
-		hud.BackgroundColor3 = Color3.new(0, 0, 0)
-		hud.BackgroundTransparency = 0.5
-		hud.TextColor3 = Color3.new(1, 1, 1)
-		hud.Font = Enum.Font.GothamBold
-		hud.TextScaled = true
-		hud.Parent = screen
+	if screen and not screen:FindFirstChild("TowerLabel") then
+		local towerLabel = label(screen, "TowerLabel", UDim2.new(0.3, 0, 0.06, 0), UDim2.new(0.35, 0, 0.01, 0), 0.5)
+		local levelLabel = label(screen, "LevelLabel", UDim2.new(0.14, 0, 0.035, 0), UDim2.new(0.43, 0, 0.07, 0), 0.6)
+		local coinLabel = label(screen, "CoinLabel", UDim2.new(0.16, 0, 0.045, 0), UDim2.new(0.02, 0, 0.12, 0), 0.5)
+		coinLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
 		local function refresh()
-			hud.Text = ("Stage %d/%d   ·   Coins %d"):format(stage.Value, math.max(#Levels, 1), coinCount.Value)
+			local t = tower.Value
+			local level = player:GetAttribute("Level") or 1
+			if t > TOWERS then
+				towerLabel.Text = "THE CHIPMASTER"
+				levelLabel.Text = "Final run"
+			else
+				towerLabel.Text = ("Tower %d / %d"):format(t, TOWERS)
+				levelLabel.Text = ("Level %d"):format((level - 1) % PER_TOWER + 1)
+			end
+			coinLabel.Text = ("Coins: %d / %d"):format(coinCount.Value, TOTAL_COINS)
 		end
 		refresh()
-		stage.Changed:Connect(refresh)
+		tower.Changed:Connect(refresh)
 		coinCount.Changed:Connect(refresh)
+		player:GetAttributeChangedSignal("Level"):Connect(refresh)
 	end
 
-	stage.Changed:Connect(function(value)
+	tower.Changed:Connect(function(value)
 		showStory(player, value)
 	end)
 
-	local lastSquad = 0
-	squad.Changed:Connect(function(value)
-		if value > lastSquad then
-			local name = player:GetAttribute("LastCompanion") or "A new friend"
-			showText(player, "Toast", name .. " joined your squad!", 0.2, Color3.fromRGB(118, 255, 3), 3)
-		end
-		lastSquad = value
-	end)
-
-	-- Respawn at the player's latest checkpoint
 	local firstSpawn = true
 	local function onCharacter(character)
-		local cp = checkpoints:FindFirstChild(tostring(stage.Value))
-		if cp and cp:IsA("BasePart") then
-			local root = character:WaitForChild("HumanoidRootPart", 5)
-			if root then
-				task.wait() -- let the character finish loading
-				root.CFrame = cp.CFrame + Vector3.new(0, 4, 0)
-			end
-		end
+		character:WaitForChild("HumanoidRootPart", 5)
+		task.wait() -- let the character finish loading
+		sendToCheckpoint(player)
 		if firstSpawn then
 			firstSpawn = false
-			task.delay(2, showStory, player, stage.Value)
+			task.delay(2, showStory, player, tower.Value)
 		end
 	end
 	player.CharacterAdded:Connect(onCharacter)
@@ -183,11 +204,10 @@ local function setupPlayer(player)
 end
 
 Players.PlayerAdded:Connect(setupPlayer)
-for _, player in ipairs(Players:GetPlayers()) do -- players who joined before this script ran
+for _, player in ipairs(Players:GetPlayers()) do
 	task.spawn(setupPlayer, player)
 end
 
--- Hooks each part in a folder now, and any part added later (e.g. by BuildLevel)
 local function forEachPart(folder, hook)
 	local function try(child)
 		if child:IsA("BasePart") then
@@ -200,7 +220,6 @@ local function forEachPart(folder, hook)
 	folder.ChildAdded:Connect(try)
 end
 
--- Checkpoints: touching checkpoint N+1 moves you to Stage N+1 -------------
 -- Sounds are built into the Roblox client (rbxasset://), not uploaded assets
 local function addSound(part, name, id)
 	if part:FindFirstChild(name) then return end
@@ -210,46 +229,63 @@ local function addSound(part, name, id)
 	s.Parent = part
 end
 
+-- Tower checkpoints: reaching tower N+1's start pad moves you up ----------
 forEachPart(checkpoints, function(cp)
 	addSound(cp, "CheckpointSound", "rbxasset://sounds/button.wav")
 	cp.Touched:Connect(function(hit)
-		local stats = getStats((getPlayer(hit)))
+		local player = getPlayer(hit)
+		local stats = getStats(player)
 		if not stats then return end
-		local stage = stats.Stage
 		local number = tonumber(cp.Name)
-		if number and number == stage.Value + 1 then -- only advance one at a time
-			stage.Value = number
-			local ding = cp:FindFirstChild("CheckpointSound")
-			if ding then ding:Play() end
+		if number and number == stats.Tower.Value + 1 then -- only advance one tower at a time
+			stats.Tower.Value = number
+			player:SetAttribute("Level", firstLevel(number))
+			cp.CheckpointSound:Play()
 		end
 	end)
 end)
 
--- Kill bricks -------------------------------------------------------------
-forEachPart(killBricks, function(brick)
-	brick.Touched:Connect(function(hit)
-		local _, humanoid = getPlayer(hit)
-		if humanoid then
-			humanoid.Health = 0
+-- Standing on a platform of a later level in your tower updates your Level (HUD + DeathY)
+forEachPart(course, function(p)
+	local level = p:GetAttribute("Level")
+	if not level then return end
+	p.Touched:Connect(function(hit)
+		local player = getPlayer(hit)
+		local stats = getStats(player)
+		if not stats then return end
+		local current = player:GetAttribute("Level") or 1
+		if level > current and towerOf(level) == stats.Tower.Value then
+			player:SetAttribute("Level", level)
 		end
 	end)
 end)
 
--- Coins -------------------------------------------------------------------
+-- Coins: each coin counts once per player and never comes back -------------
+-- TowerClient hides coins you've collected (player attribute "Coin_<name>").
 forEachPart(coins, function(coin)
-	local busy = false
 	addSound(coin, "CoinSound", "rbxasset://sounds/electronicpingshort.wav")
 	coin.Touched:Connect(function(hit)
-		local stats = getStats((getPlayer(hit)))
-		if not stats or busy then return end
-		busy = true
+		local player = getPlayer(hit)
+		local stats = getStats(player)
+		local key = "Coin_" .. coin.Name
+		if not stats or player:GetAttribute(key) then return end
+		player:SetAttribute(key, true)
 		stats.Coins.Value += 1
 		coin.CoinSound:Play()
-		coin.Transparency = 1
-		coin.CanTouch = false
-		task.wait(10) -- coin respawns after 10 seconds
-		coin.Transparency = 0
-		coin.CanTouch = true
-		busy = false
 	end)
+end)
+
+-- Falling: below your level's DeathY sends you to your tower's start --------
+task.spawn(function()
+	while true do
+		for _, player in ipairs(Players:GetPlayers()) do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local level = player:GetAttribute("Level")
+			if root and level and root.Position.Y < deathY(level) then
+				sendToCheckpoint(player)
+			end
+		end
+		task.wait(0.1)
+	end
 end)

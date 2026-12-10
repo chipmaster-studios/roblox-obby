@@ -1,18 +1,22 @@
 -- BuildLevel (Script) -> put in ServerScriptService
 -- SCAFFOLD — bake-in after F5.
--- Reads ReplicatedStorage.Levels and generates the course on server start:
---   Workspace: Checkpoints, KillBricks, Coins, Course folders, the course, ChipmasterSpot
---   ServerStorage: Companions folder
--- Idempotent: existing folders/parts are left alone; the course is built only when
--- Workspace.Checkpoints is empty, so a course you baked in or built by hand is never touched.
--- To bake in: during F5, select Course/Checkpoints/KillBricks/Coins in the Server view,
--- copy, stop, paste into Workspace, then disable this script.
+-- Reads ReplicatedStorage.Levels and builds the 3 towers + boss run on server start:
+--   Workspace.Checkpoints: tower start pads "1", "2", "3" and the boss arena pad "4"
+--   Workspace.Course:      every platform (attribute Level = 1..18, boss run = 19)
+--   Workspace.Coins:       3 coins per level
+--   Workspace.ChipmasterSpot
+-- Built only when Workspace.Checkpoints is empty, so a baked-in course is never touched.
+--
+-- Core mechanics (one per level):
+--   rotating_platform  plank spinning around its centre (TweenService, continuous)
+--   conveyor_reverse   belt that flips direction every 3 seconds
+--   disappearing_tile  visible -> warning flash -> gone -> back, 2 second cycle
+--   narrow_beam        1-stud beam ending at a wall you must wall-jump (TowerClient handles the jump)
 
 local Workspace = game:GetService("Workspace")
 local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
 
 print("[BuildLevel] SCAFFOLD — bake-in after F5.")
 
@@ -29,11 +33,10 @@ end
 
 -- Folders other scripts wait for come first, so they exist even if Levels fails to load
 local checkpoints = ensureFolder(Workspace, "Checkpoints")
-local killBricks = ensureFolder(Workspace, "KillBricks")
+ensureFolder(Workspace, "KillBricks") -- kept for compatibility; falling is handled by DeathY now
 local coins = ensureFolder(Workspace, "Coins")
 ensureFolder(ServerStorage, "Companions")
 
--- Startup guard
 local levelsModule = ReplicatedStorage:WaitForChild("Levels", 10)
 if not levelsModule then
 	warn("[BuildLevel] Missing ReplicatedStorage ModuleScript 'Levels'. Course not built.")
@@ -51,77 +54,161 @@ local function part(props)
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	for k, v in pairs(props) do
-		if k ~= "Parent" then
+		if k ~= "Parent" and k ~= "Attributes" then
 			p[k] = v
 		end
 	end
-	p.Parent = props.Parent -- parent last, so scripts see the finished part
+	for k, v in pairs(props.Attributes or {}) do
+		p:SetAttribute(k, v)
+	end
+	p.Parent = props.Parent
 	return p
 end
 
-local RED = Color3.fromRGB(255, 40, 40)
-local spinners = {}
+local function addLight(p, color, range)
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = range or 12
+	light.Brightness = 1.5
+	light.Parent = p
+end
 
+local function dim(color)
+	return color:Lerp(Color3.new(0, 0, 0), 0.55)
+end
+
+-- Mechanics -----------------------------------------------------------------
+local conveyors = {}
+
+local function makeRotating(p, speed)
+	local base = p.CFrame
+	local angle = Instance.new("NumberValue")
+	angle.Name = "Angle"
+	angle.Parent = p
+	angle.Changed:Connect(function(deg)
+		p.CFrame = base * CFrame.Angles(0, math.rad(deg), 0)
+	end)
+	TweenService:Create(angle, TweenInfo.new(360 / speed, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1),
+		{ Value = 360 }):Play()
+end
+
+local function makeConveyor(p, dir, speed)
+	p.Material = Enum.Material.DiamondPlate
+	table.insert(conveyors, { Part = p, Dir = dir, Speed = speed, Color = p.Color })
+	p.AssemblyLinearVelocity = dir * speed
+end
+
+local function makeDisappearing(p, phase)
+	local color = p.Color
+	task.spawn(function()
+		task.wait(phase % 2)
+		while p.Parent do
+			-- 2 s cycle: visible 1.2 s, warning flash 0.4 s, gone 0.4 s
+			p.Transparency, p.CanCollide, p.Color = 0, true, color
+			task.wait(1.2)
+			for _ = 1, 2 do
+				p.Transparency, p.Color = 0.6, Color3.new(1, 1, 1)
+				task.wait(0.1)
+				p.Transparency, p.Color = 0, color
+				task.wait(0.1)
+			end
+			p.Transparency, p.CanCollide = 0.9, false
+			task.wait(0.4)
+		end
+	end)
+end
+
+-- Course --------------------------------------------------------------------
 if #checkpoints:GetChildren() == 0 then
 	local course = ensureFolder(Workspace, "Course")
 
-	for i, level in ipairs(Levels) do
-		local floor = level.Theme:Lerp(Color3.new(0, 0, 0), 0.45)
+	for t, pos in ipairs(Levels.TowerPads) do
+		local color = Levels[(t - 1) * Levels.LevelsPerTower + 1].Theme
+		local pad = part({ Name = tostring(t), Size = Vector3.new(14, 1, 14), Position = pos, Color = color,
+			Material = Enum.Material.Neon, Parent = checkpoints, Attributes = { Level = (t - 1) * Levels.LevelsPerTower + 1 } })
+		addLight(pad, color, 24)
+	end
 
-		part({ Name = tostring(i), Size = Vector3.new(12, 1, 12), Position = level.CheckpointPos,
-			Color = level.Theme, Material = Enum.Material.Neon, Parent = checkpoints })
-
-		for n, p in ipairs(level.Platforms) do
-			part({ Name = ("L%d_Platform%d"):format(i, n), Size = p.Size, Position = p.Pos, Color = floor, Parent = course })
-		end
-
-		for n, o in ipairs(level.Obstacles) do
-			local name = ("L%d_%s%d"):format(i, o.Type, n)
-			if o.Type == "lava" or o.Type == "kill" then
-				part({ Name = name, Size = o.Size, Position = o.Pos, Color = RED, Material = Enum.Material.Neon, Parent = killBricks })
-			elseif o.Type == "spinner" then
-				local bar = part({ Name = name, Size = o.Size, Position = o.Pos, Color = RED, Material = Enum.Material.Neon, Parent = killBricks })
-				table.insert(spinners, { Part = bar, Center = o.Pos, Speed = math.rad(o.Speed), Angle = 0 })
-			elseif o.Type == "moving" then
-				local plat = part({ Name = name, Size = o.Size, Position = o.Pos, Color = level.Theme, Parent = course })
-				plat.CFrame = plat.CFrame * CFrame.new(-o.Range, 0, 0)
-				TweenService:Create(plat, TweenInfo.new(o.Period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-					{ CFrame = CFrame.new(o.Pos) * CFrame.new(o.Range, 0, 0) }):Play()
-			elseif o.Type == "conveyor" then
-				local belt = part({ Name = name, Size = o.Size, Position = o.Pos, Color = Color3.fromRGB(60, 60, 70),
-					Material = Enum.Material.DiamondPlate, Parent = course })
-				belt.AssemblyLinearVelocity = Vector3.new(0, 0, -o.Speed) -- pushes players back toward the start
+	for g, level in ipairs(Levels) do
+		local theme = level.Theme
+		for _, plat in ipairs(level.Platforms) do
+			local name = ("T%dL%d_%s%d"):format(level.TowerIndex, level.LevelIndex, plat.Kind, plat.Index)
+			local p = part({ Name = name, Size = plat.Size, Position = plat.Pos, Color = dim(theme),
+				Material = Enum.Material.Metal, Parent = course, Attributes = { Level = g } })
+			if plat.Kind == "m" then
+				p.Material = Enum.Material.Neon
+				p.Color = theme
+				local mech = level.CoreMechanic
+				if mech == "rotating_platform" then
+					makeRotating(p, level.Params.Speed)
+				elseif mech == "conveyor_reverse" then
+					makeConveyor(p, plat.Dir, level.Params.Speed)
+				elseif mech == "disappearing_tile" then
+					makeDisappearing(p, (plat.Index - 1) * level.Params.Phase)
+				end
+				-- narrow_beam: the beam itself is just a 1-stud neon part
+			elseif plat.Kind == "wall" then
+				p.Color = theme
+				p:SetAttribute("WallJump", true)
+				-- neon strip on the wall face so players can see where to jump
+				local strip = part({ Name = name .. "_Strip", Size = (plat.Dir.Z ~= 0) and Vector3.new(plat.Size.X, 0.4, 0.2) or Vector3.new(0.2, 0.4, plat.Size.Z),
+					Position = plat.Pos - plat.Dir * (((plat.Dir.Z ~= 0) and plat.Size.Z or plat.Size.X) / 2 + 0.1),
+					Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, CanCollide = false, Parent = course })
+				addLight(strip, theme, 10)
 			end
-			-- "gap" is just a wider jump; nothing to build
 		end
-
 		for n, pos in ipairs(level.CoinPositions) do
-			part({ Name = ("L%d_Coin%d"):format(i, n), Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 3, 3),
+			part({ Name = ("Coin_%d_%d"):format(g, n), Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 3, 3),
 				CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)),
 				Color = Color3.fromRGB(255, 215, 0), Material = Enum.Material.Neon, CanCollide = false, Parent = coins })
 		end
 	end
 
-	-- Finish pad and the abyss (falling anywhere sends you back to your checkpoint)
-	local finish = Levels.Finish
-	part({ Name = "FinishPad", Size = finish.PadSize, Position = finish.PadPos,
-		Color = Color3.fromRGB(118, 255, 3), Material = Enum.Material.Neon, Parent = course })
-	local zone = Levels.AbyssZ
-	part({ Name = "Abyss", Size = Vector3.new(160, 1, zone.Max - zone.Min),
-		Position = Vector3.new(0, 0.5, (zone.Min + zone.Max) / 2),
-		Color = Color3.fromRGB(90, 0, 140), Material = Enum.Material.Neon, Transparency = 0.25, Parent = killBricks })
+	-- Boss arena: dark with green neon accents
+	local boss = Levels.Boss
+	local arena = part({ Name = "4", Size = boss.StartSize, Position = boss.StartPos, Color = boss.Color,
+		Material = Enum.Material.Metal, Parent = checkpoints, Attributes = { Level = 19 } })
+	for _, side in ipairs({ -1, 1 }) do -- green edge strips
+		local strip = part({ Name = "ArenaStrip", Size = Vector3.new(boss.StartSize.X, 0.3, 0.6),
+			Position = boss.StartPos + Vector3.new(0, 0.65, side * (boss.StartSize.Z / 2 - 0.3)),
+			Color = boss.Accent, Material = Enum.Material.Neon, CanCollide = false, Parent = course,
+			Attributes = { BossAccent = true } })
+		addLight(strip, boss.Accent, 16)
+	end
+	addLight(arena, boss.Accent, 20)
+
+	for _, plat in ipairs(boss.Platforms) do
+		local p = part({ Name = ("Boss_%s%d"):format(plat.Kind, plat.Index), Size = plat.Size, Position = plat.Pos,
+			Color = boss.Accent, Material = Enum.Material.Neon, Parent = course,
+			Attributes = { Level = 19, BossAccent = true } })
+		if plat.Kind == "rot" then
+			p.Color = boss.Color
+			p.Material = Enum.Material.Metal
+			p:SetAttribute("BossAccent", nil)
+			makeRotating(p, boss.Params.RotSpeed)
+		elseif plat.Kind == "tile" then
+			p:SetAttribute("OpensJaw", true) -- GiantMouth opens the jaw when a player lands here
+			makeDisappearing(p, 0)
+		end
+	end
 end
 
-if not Workspace:FindFirstChild("ChipmasterSpot") and Levels.Finish then
-	part({ Name = "ChipmasterSpot", Size = Vector3.new(4, 1, 4), CFrame = Levels.Finish.SpotCFrame,
+if not Workspace:FindFirstChild("ChipmasterSpot") and Levels.Boss then
+	part({ Name = "ChipmasterSpot", Size = Vector3.new(4, 1, 4), CFrame = Levels.Boss.SpotCFrame,
 		Transparency = 1, CanCollide = false, Parent = Workspace })
 end
 
-if #spinners > 0 then
-	RunService.Heartbeat:Connect(function(dt)
-		for _, s in ipairs(spinners) do
-			s.Angle += s.Speed * dt
-			s.Part.CFrame = CFrame.new(s.Center) * CFrame.Angles(0, s.Angle, 0)
+-- Conveyors flip direction every 3 seconds (colour shifts so players can read it)
+if #conveyors > 0 then
+	task.spawn(function()
+		local forward = true
+		while true do
+			task.wait(3)
+			forward = not forward
+			for _, c in ipairs(conveyors) do
+				c.Part.AssemblyLinearVelocity = c.Dir * c.Speed * (forward and 1 or -1)
+				c.Part.Color = forward and c.Color or dim(c.Color)
+			end
 		end
 	end)
 end
