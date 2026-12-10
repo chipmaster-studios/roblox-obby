@@ -1074,5 +1074,74 @@ def("darkness_zone", "VISION", 4, { Width = 8, Gap = 4 },
 		region(m, at(o, 22, 6, 0), Vector3.new(w + 16, 30, 36), "Darkness", {})
 	end)
 
+-- galloping_bridge (ENVIRONMENT, tier 5): 8-12 anchored deck segments across a 30-40 stud
+-- open gap. The deck sways sideways as a standing wave (ends still, middle widest):
+--   wind(t)        = W0 * (1 + G * sin(2*pi*t / T_gallop))
+--   sway_angle(t)  = A_base * sin(2*pi*t / T_sway) * wind(t)          (degrees)
+--   segment i:  sideways offset = HangStuds * sin(sway_angle) * sin(pi*i/(n-1))
+--               roll            = sway_angle * sin(pi*i/(n-1))
+-- The swing widens over T_gallop, then settles and repeats. Falling off = the drop below.
+-- Carries player: same pattern as pendulum_chain: anchored segments moved by CFrame every
+-- Heartbeat, with AssemblyLinearVelocity set to that frame's motion.
+-- t = server time since the bridge's epoch, so every player sees the same phase. When a player
+-- dies on or near the bridge, the epoch resets so the cycle restarts at its gentlest point.
+-- A neon edge strip brightens as wind(t) rises and dims as it falls.
+def("galloping_bridge", "ENVIRONMENT", 5,
+	{ Width = 8, Gap = 4, SegmentCount = 10, SpanStuds = 36, DeckWidthStuds = 4, W0 = 1.0, G = 0.8,
+		T_gallop = 12, A_base = 3, T_sway = 2.5, HangStuds = 40, EdgeColor = Color3.fromRGB(255, 140, 0) },
+	function(p)
+		local span = math.clamp(p.SpanStuds or 36, 30, 40)
+		return { Length = span + 12, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) }
+	end,
+	function(m, o, p)
+		local n = math.clamp(p.SegmentCount or 10, 8, 12)
+		local span = math.clamp(p.SpanStuds or 36, 30, 40)
+		local dw = p.DeckWidthStuds or 4
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, span + 12, 0, w, p)
+		local segLen = span / n
+		local DIM = Color3.fromRGB(40, 25, 10)
+		local edge = p.EdgeColor or Color3.fromRGB(255, 140, 0)
+		local segs = {}
+		for i = 0, n - 1 do
+			local home = at(o, 6 + (i + 0.5) * segLen, -0.5, 0)
+			local deck = P(m, { Name = "BridgeDeck", Size = Vector3.new(dw, 1, segLen + 0.05), CFrame = home,
+				Color = Color3.fromRGB(110, 90, 70), Material = Enum.Material.WoodPlanks })
+			local strips = {}
+			for _, sx in ipairs({ -1, 1 }) do
+				table.insert(strips, P(m, { Name = "EdgeStrip", Size = Vector3.new(0.3, 0.3, segLen),
+					CFrame = home * CFrame.new(sx * (dw / 2 - 0.15), 0.65, 0), Color = DIM,
+					Material = Enum.Material.Neon, CanCollide = false, CanTouch = false }))
+			end
+			table.insert(segs, { deck = deck, strips = strips, home = home, env = math.sin(math.pi * i / (n - 1)) })
+		end
+		-- start each cycle at the gentlest point: wind is lowest where sin(...) = -1
+		local PHASE0 = 0.75 * p.T_gallop
+		local epoch = serverTime()
+		local soft = p.Safe and 0.6 or 1 -- teach mode swings 40% less
+		onDeathIn(m, at(o, (span + 12) / 2, -10, 0), Vector3.new(60, 80, span + 20), function()
+			epoch = serverTime()
+		end)
+		running(m, function(now, dt)
+			local t = now - epoch + PHASE0
+			local wind = p.W0 * (1 + p.G * math.sin(2 * math.pi * t / p.T_gallop))
+			local sway = math.rad(p.A_base * math.sin(2 * math.pi * t / p.T_sway) * wind) * soft
+			local glow = math.clamp(wind / (p.W0 * (1 + p.G)), 0, 1)
+			local stripColor = DIM:Lerp(edge, glow)
+			for _, sg in ipairs(segs) do
+				local a = sway * sg.env
+				local cf = sg.home * CFrame.new(p.HangStuds * math.sin(a), 0, 0) * CFrame.Angles(0, 0, a)
+				local old = sg.deck.Position
+				sg.deck.CFrame = cf
+				sg.deck.AssemblyLinearVelocity = (cf.Position - old) / math.max(dt, 1 / 240) -- carry the rider
+				for k, st in ipairs(sg.strips) do
+					st.CFrame = cf * CFrame.new((k == 1 and -1 or 1) * (sg.deck.Size.X / 2 - 0.15), 0.65, 0)
+					st.Color = stripColor
+				end
+			end
+		end)
+	end)
+
 Lib.Entries = entries
 return Lib
