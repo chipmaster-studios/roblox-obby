@@ -101,14 +101,15 @@ local function makeConveyor(p, dir, speed)
 	p.AssemblyLinearVelocity = dir * speed
 end
 
-local function makeDisappearing(p, phase)
+local function makeDisappearing(p, phase, solid)
+	solid = solid or 1.1
 	local color, base = p.Color, p.CFrame
 	task.spawn(function()
-		task.wait(phase % 2)
+		task.wait(phase % (solid + 0.9))
 		while p.Parent do
-			-- 2 s cycle: solid 1.1 s, jitter + flash 0.5 s (the warning), gone 0.4 s
+			-- cycle: solid (from the level's TimingWindow), jitter + flash 0.5 s (the warning), gone 0.4 s
 			p.Transparency, p.CanCollide, p.Color, p.CFrame = 0, true, color, base
-			task.wait(1.1)
+			task.wait(solid)
 			for i = 1, 5 do
 				p.CFrame = base * CFrame.new((i % 2 == 0) and 0.15 or -0.15, 0, 0)
 				p.Color = (i % 2 == 0) and color or Color3.new(1, 1, 1)
@@ -122,11 +123,12 @@ local function makeDisappearing(p, phase)
 end
 
 -- Falling platform: land on it, it jitters 0.5 s (the warning), drops away for 2.5 s, comes back
-local function makeFalling(p)
+local function makeFalling(p, hold)
 	local color, base, busy = p.Color, p.CFrame, false
 	p.Touched:Connect(function(hit)
 		if busy or not hit.Parent or not hit.Parent:FindFirstChildOfClass("Humanoid") then return end
 		busy = true
+		task.wait(hold or 0) -- the level's TimingWindow, then the 0.5 s warning
 		for i = 1, 5 do
 			p.CFrame = base * CFrame.new((i % 2 == 0) and 0.15 or -0.15, 0, (i % 2 == 0) and -0.15 or 0.15)
 			p.Color = (i % 2 == 0) and color or Color3.fromRGB(255, 120, 60)
@@ -162,7 +164,7 @@ local function makeTruss(p, plat, parent)
 end
 
 -- Laser: a red bar sweeping along a wide platform, jump over it. Floor flashes red 0.5 s first.
-local function makeLaser(p, plat, speed, g, safe, parent)
+local function makeLaser(p, plat, speed, g, safe, parent, pause)
 	local F = plat.Dir
 	local right = Vector3.new(F.Z, 0, -F.X)
 	local across = (F.Z ~= 0) and plat.Size.X or plat.Size.Z
@@ -185,7 +187,7 @@ local function makeLaser(p, plat, speed, g, safe, parent)
 	task.spawn(function()
 		local to = b
 		while bar.Parent do
-			task.wait(0.7)
+			task.wait(pause or 0.7)
 			for _ = 1, 2 do -- warning: floor flashes red for 0.5 s
 				p.Color = Color3.fromRGB(255, 40, 40)
 				task.wait(0.15)
@@ -328,8 +330,9 @@ if #checkpoints:GetChildren() == 0 then
 	for g, level in ipairs(Levels) do
 		-- each level in a tower gets its own shade so neighbouring stages don't blur together
 		local theme = level.Theme:Lerp(Color3.new(1, 1, 1), ((level.LevelIndex - 1) % 3) * 0.18)
-		local P = level.Params or {}
 		for _, plat in ipairs(level.Platforms) do
+			-- every timed mechanic uses this platform's TimingWindow (intro steps get a slow one)
+			local tn = Levels.Tune(plat.Timing or level.TimingWindow or 1.2)
 			local name = ("T%dL%d_%s%d"):format(level.TowerIndex, level.LevelIndex, plat.Kind, plat.Index)
 			local p = part({ Name = name, Size = plat.Size, Position = plat.Pos, Color = dim(theme),
 				Material = Enum.Material.Metal, Parent = course, Attributes = { Level = g } })
@@ -339,12 +342,12 @@ if #checkpoints:GetChildren() == 0 then
 				p.Material, p.Color = Enum.Material.Neon, theme
 			end
 			if kind == "conv" then
-				makeConveyor(p, plat.Dir, P.Conv or 8)
+				makeConveyor(p, plat.Dir, tn.Conv)
 			elseif kind == "tile" then
 				p.Color = DANGER
-				makeDisappearing(p, (plat.Index - 1) * (P.Phase or 0.4))
+				makeDisappearing(p, plat.PhaseOffset or 0, tn.TileSolid)
 			elseif kind == "rot" then
-				makeRotating(p, P.Rot or 60)
+				makeRotating(p, tn.Rot)
 			elseif kind == "pad" then
 				p.Color = Color3.fromRGB(255, 220, 40)
 				p:SetAttribute("Launch", plat.Launch)
@@ -352,15 +355,13 @@ if #checkpoints:GetChildren() == 0 then
 			elseif kind == "truss" then
 				makeTruss(p, plat, course)
 			elseif kind == "slide" then
-				makeSlide(p, right, P.Amp or 3, P.Time or 3, plat.Index * 0.7)
-				if level.Safe then makeNet(plat, P.Amp or 3, theme, course, g) end
+				makeSlide(p, right, tn.SlideAmp, tn.SlideTime, plat.Index * 0.7)
 			elseif kind == "fall" then
 				p.Color = DANGER
-				makeFalling(p)
-				if level.Safe then makeNet(plat, 0, theme, course, g) end
+				makeFalling(p, tn.FallDelay)
 			elseif kind == "laser" then
 				p.Material, p.Color = Enum.Material.Metal, dim(theme)
-				makeLaser(p, plat, P.Laser or 10, g, level.Safe, course)
+				makeLaser(p, plat, tn.Laser, g, plat.Safe or false, course, tn.LaserPause)
 			elseif kind == "wall" then
 				p.Color = theme
 				p:SetAttribute("WallJump", true)
