@@ -83,13 +83,14 @@ local function label(screen, name, size, pos, transparency)
 	return l
 end
 
--- Fades a text box in, holds it, then fades it out
-local function showText(player, text, seconds)
+-- Fades a text box in, holds it, then fades it out. slot/y let story and hints sit apart.
+local function showText(player, text, seconds, slot, y)
+	slot = slot or "Story"
 	local screen = getScreen(player)
 	if not screen or not text or text == "" then return end
-	local old = screen:FindFirstChild("Story")
+	local old = screen:FindFirstChild(slot)
 	if old then old:Destroy() end
-	local l = label(screen, "Story", UDim2.new(0.7, 0, 0.08, 0), UDim2.new(0.15, 0, 0.7, 0), 1)
+	local l = label(screen, slot, UDim2.new(0.7, 0, 0.06, 0), UDim2.new(0.15, 0, y or 0.7, 0), 1)
 	l.TextTransparency = 1
 	l.Text = text
 	TweenService:Create(l, TweenInfo.new(0.6), { TextTransparency = 0, BackgroundTransparency = 0.4 }):Play()
@@ -185,6 +186,24 @@ local function setupPlayer(player)
 
 	tower.Changed:Connect(function(value)
 		showStory(player, value)
+	end)
+
+	-- First-minute onboarding: short hints above the story line. Never blocks movement.
+	-- Step 1 on join, step 2 once Level 1 is cleared, step 3 after 3 coins.
+	local HINT_Y = 0.6
+	task.delay(8, showText, player, "Goal: cross Level 1. Jump on the blue tiles before they vanish.", 8, "Hint", HINT_Y)
+	local hinted = { level = false, coins = false }
+	player:GetAttributeChangedSignal("Level"):Connect(function()
+		if not hinted.level and (player:GetAttribute("Level") or 1) >= 2 then
+			hinted.level = true
+			showText(player, "Good. Now grab 3 coins. They're on the path.", 6, "Hint", HINT_Y)
+		end
+	end)
+	coinCount.Changed:Connect(function(value)
+		if not hinted.coins and value >= 3 then
+			hinted.coins = true
+			showText(player, "Nice. Tower 2 starts at the top of this tower. Keep climbing.", 6, "Hint", HINT_Y)
+		end
 	end)
 
 	local firstSpawn = true
