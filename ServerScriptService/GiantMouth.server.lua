@@ -93,7 +93,7 @@ label.BackgroundTransparency = 1
 label.Text = "THE CHIPMASTER"
 label.TextColor3 = Color3.fromRGB(118, 255, 3)
 label.TextStrokeTransparency = 0
-label.Font = Enum.Font.GothamBlack
+label.Font = Enum.Font.GothamBold
 label.TextScaled = true
 label.Parent = sign
 sign.Parent = jaw
@@ -180,7 +180,7 @@ trigger.Touched:Connect(function(hit)
 		panel.BackgroundColor3 = Color3.new(0, 0, 0)
 		panel.BackgroundTransparency = 0.2
 		panel.TextColor3 = Color3.fromRGB(118, 255, 3)
-		panel.Font = Enum.Font.GothamBlack
+		panel.Font = Enum.Font.GothamBold
 		panel.TextScaled = true
 		panel.TextWrapped = true
 		panel.Text = ("YOU BEAT THE CHIPMASTER!\nTime: %d:%02d\nCoins: %d / %d\n\nFloor 1 cleared — Floor 2 coming."):format(seconds // 60, seconds % 60, coinsNow, total)
@@ -203,7 +203,7 @@ trigger.Touched:Connect(function(hit)
 			banner.BackgroundColor3 = Color3.new(0, 0, 0)
 			banner.BackgroundTransparency = 0.3
 			banner.TextColor3 = Color3.fromRGB(118, 255, 3)
-			banner.Font = Enum.Font.GothamBlack
+			banner.Font = Enum.Font.GothamBold
 			banner.TextScaled = true
 			banner.Text = text
 			banner.Parent = screen
@@ -288,7 +288,7 @@ local function showChipText(player)
 	l.BackgroundColor3 = Color3.new(0, 0, 0)
 	l.BackgroundTransparency = 0.25
 	l.TextColor3 = GREEN
-	l.Font = Enum.Font.GothamBlack
+	l.Font = Enum.Font.GothamBold
 	l.TextScaled = true
 	l.TextWrapped = true
 	l.Text = "Prototype acquired. The Chipmaster is not amused."

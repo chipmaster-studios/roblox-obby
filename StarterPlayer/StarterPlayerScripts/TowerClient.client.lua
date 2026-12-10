@@ -154,6 +154,7 @@ if canFly() then
 		button.Font = Enum.Font.GothamBold
 		button.TextScaled = true
 		button.Text = "Fly"
+		Instance.new("UICorner", button).CornerRadius = UDim.new(0.3, 0)
 		button.Parent = screen
 		button.Activated:Connect(function() setFly(not flying) end)
 		screen.Parent = gui

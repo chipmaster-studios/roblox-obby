@@ -79,6 +79,17 @@ local function label(screen, name, size, pos, transparency)
 	l.Font = Enum.Font.GothamBold
 	l.TextScaled = true
 	l.TextWrapped = true
+	if transparency < 1 then -- soften visible boxes: rounded corners + subtle stroke
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.25, 0)
+		corner.Parent = l
+		local stroke = Instance.new("UIStroke")
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Color = Color3.fromRGB(255, 255, 255)
+		stroke.Transparency = 0.7
+		stroke.Thickness = 1.5
+		stroke.Parent = l
+	end
 	l.Parent = screen
 	return l
 end
@@ -267,6 +278,32 @@ local function setupPlayer(player)
 		local levelLabel = label(screen, "LevelLabel", UDim2.new(0.2, 0, 0.035, 0), UDim2.new(0.4, 0, 0.07, 0), 0.6)
 		local coinLabel = label(screen, "CoinLabel", UDim2.new(0.16, 0, 0.045, 0), UDim2.new(0.02, 0, 0.12, 0), 0.5)
 		coinLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+		-- always-visible progress: bar + "Level N / 18" under the tower label
+		local TOTAL_LEVELS = PER_TOWER * TOWERS
+		local barBack = Instance.new("Frame")
+		barBack.Name = "ProgressBar"
+		barBack.Size = UDim2.new(0.3, 0, 0.022, 0)
+		barBack.Position = UDim2.new(0.35, 0, 0.11, 0)
+		barBack.BackgroundColor3 = Color3.new(0, 0, 0)
+		barBack.BackgroundTransparency = 0.5
+		Instance.new("UICorner", barBack).CornerRadius = UDim.new(1, 0)
+		local barStroke = Instance.new("UIStroke", barBack)
+		barStroke.Color, barStroke.Transparency = Color3.new(1, 1, 1), 0.7
+		local barFill = Instance.new("Frame")
+		barFill.Name = "Fill"
+		barFill.BackgroundColor3 = Color3.fromRGB(118, 255, 3)
+		barFill.Size = UDim2.new(0, 0, 1, 0)
+		barFill.Parent = barBack
+		Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+		local barText = Instance.new("TextLabel")
+		barText.BackgroundTransparency = 1
+		barText.Size = UDim2.new(1, 0, 1, 0)
+		barText.Font = Enum.Font.GothamBold
+		barText.TextScaled = true
+		barText.TextColor3 = Color3.new(1, 1, 1)
+		barText.TextStrokeTransparency = 0.4
+		barText.Parent = barBack
+		barBack.Parent = screen
 		local function refresh()
 			local t = tower.Value
 			local level = player:GetAttribute("Level") or 1
@@ -280,6 +317,9 @@ local function setupPlayer(player)
 				levelLabel.Text = ("Floor 1 / 10 · Level %d"):format((level - 1) % PER_TOWER + 1)
 			end
 			coinLabel.Text = ("Coins: %d / %d"):format(coinCount.Value, TOTAL_COINS)
+			local done = (t > TOWERS) and TOTAL_LEVELS or math.min(level, TOTAL_LEVELS)
+			barFill.Size = UDim2.new(done / TOTAL_LEVELS, 0, 1, 0)
+			barText.Text = (t > TOWERS) and "Boss" or ("Level %d / %d"):format(done, TOTAL_LEVELS)
 		end
 		refresh()
 		tower.Changed:Connect(refresh)
