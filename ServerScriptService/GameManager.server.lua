@@ -58,7 +58,7 @@ local function showText(player, slot, text, y, color, seconds)
 
 	local label = Instance.new("TextLabel")
 	label.Name = slot
-	label.Size = UDim2.new(0.7, 0, 0, 56)
+	label.Size = UDim2.new(0.7, 0, 0.08, 0) -- scale, so it reads on a TV as well as a phone
 	label.Position = UDim2.new(0.15, 0, y, 0)
 	label.BackgroundColor3 = Color3.new(0, 0, 0)
 	label.BackgroundTransparency = 1
@@ -131,8 +131,8 @@ local function setupPlayer(player)
 	if screen and not screen:FindFirstChild("HUD") then
 		local hud = Instance.new("TextLabel")
 		hud.Name = "HUD"
-		hud.Size = UDim2.new(0, 320, 0, 32)
-		hud.Position = UDim2.new(0.5, -160, 0, 8)
+		hud.Size = UDim2.new(0.3, 0, 0.06, 0) -- scale-based; was 32px, too small on a TV
+		hud.Position = UDim2.new(0.35, 0, 0.01, 0)
 		hud.BackgroundColor3 = Color3.new(0, 0, 0)
 		hud.BackgroundTransparency = 0.5
 		hud.TextColor3 = Color3.new(1, 1, 1)

@@ -177,7 +177,7 @@ trigger.Touched:Connect(function(hit)
 			screen.Name = "ChipmasterWin"
 			screen.ResetOnSpawn = false
 			local banner = Instance.new("TextLabel")
-			banner.Size = UDim2.new(0.8, 0, 0, 60)
+			banner.Size = UDim2.new(0.8, 0, 0.08, 0)
 			banner.Position = UDim2.new(0.1, 0, 0.15, 0)
 			banner.BackgroundColor3 = Color3.new(0, 0, 0)
 			banner.BackgroundTransparency = 0.3
