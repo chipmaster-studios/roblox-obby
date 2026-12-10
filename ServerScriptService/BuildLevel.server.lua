@@ -565,6 +565,27 @@ if #sliders > 0 then
 	end)
 end
 
+-- Performance guard: count parts; over 3000, turn off touch events on scenery that never needs
+-- them (skyline, decor). Course parts keep theirs (checkpoints, hazards, pads, level tracking).
+do
+	local count = 0
+	for _, d in ipairs(Workspace:GetDescendants()) do
+		if d:IsA("BasePart") then count += 1 end
+	end
+	print(("[BuildLevel] Part count: %d"):format(count))
+	if count > 3000 then
+		local SCENERY = { Building = true, Windows = true, Beacon = true, Crate = true, Rack = true, RackLight = true, Vent = true }
+		local off = 0
+		for _, d in ipairs(Workspace:GetDescendants()) do
+			if d:IsA("BasePart") and SCENERY[d.Name] and d.CanTouch then
+				d.CanTouch = false
+				off += 1
+			end
+		end
+		print(("[BuildLevel] Over 3000 parts: Touched disabled on %d scenery parts"):format(off))
+	end
+end
+
 -- Server room rack lights blink
 local course = Workspace:FindFirstChild("Course")
 if course then

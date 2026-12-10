@@ -13,8 +13,7 @@
 -- (CFrame), Color (theme), CP (checkpoint index).
 --
 -- Rules every module follows: all parts anchored server-side (the spinning bar is the one
--- exception: a HingeConstraint motor needs an unanchored bar; its base is anchored and the server
--- owns it). Plain Parts only (CollisionFidelity applies to meshes/unions, so there is none to set).
+-- exception: the spinning bar's invisible hitbox is welded to the anchored bar). Plain Parts only (CollisionFidelity applies to meshes/unions, so there is none to set).
 -- Lethal parts are bright red neon (DANGER). Every timed hazard flashes/jitters for 0.5 s first.
 -- Gaps stay inside jump physics: flat/up to +2 <= 7 studs, +3 <= 6 studs.
 
@@ -179,6 +178,8 @@ def("truss_flick", "MOVEMENT", 3, D,
 		truss.Size = Vector3.new(2, 10, 2)
 		truss.CFrame = at(o, 7, 5, 0)
 		truss.Color = Color3.fromRGB(200, 200, 210)
+		truss:SetAttribute("FlickDir", o.LookVector) -- TrussFlick client script pushes this way on jump
+		truss:AddTag("TrussFlick")
 		truss.Parent = m
 		slab(m, o, 8 + (p.Safe and 2 or 3), 17, 10, w, { Name = "Exit", Color = p.Color })
 	end)
@@ -377,35 +378,43 @@ def("laser_sweep", "HAZARD", 4, D,
 		end)
 	end)
 
--- spinning_bar: a red bar on a motorised hinge sweeps the platform; jump it as it passes
+-- spinning_bar: an anchored red bar turned by Heartbeat (no physics, so it can't fling anyone).
+-- A welded, non-colliding hitbox does the kill on touch; a position check backs it up.
 def("spinning_bar", "HAZARD", 5, D,
 	function(p) return { Length = 6 + 16 + gapOf(p, 4) + 6, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
 	function(m, o, p)
 		local w, g = width(p, 8), gapOf(p, 4)
 		slab(m, o, 0, 22, 0, w, { Color = p.Color, Name = "BarFloor" })
 		exitPad(m, o, 22 + g + 6, 0, width(p, 6), p)
-		local hub = P(m, { Name = "Hub", Size = Vector3.new(1, 1.5, 1), CFrame = at(o, 14, 0.75, 0), Color = Color3.fromRGB(40, 40, 45) })
-		local bar = P(m, { Name = "SpinBar", Size = Vector3.new(w - 1, 0.6, 0.6), CFrame = at(o, 14, 1.6, 0), CanCollide = false })
-		bar.Anchored = false -- the motor needs it free; the hinge holds it in place
-		bar.Massless = true
-		lethal(bar, p)
-		local axis = CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, Vector3.xAxis) -- attachment X axis = up
-		local a0 = Instance.new("Attachment")
-		a0.CFrame = CFrame.new(0, 0.85, 0) * axis
-		a0.Parent = hub
-		local a1 = Instance.new("Attachment")
-		a1.CFrame = axis
-		a1.Parent = bar
-		local hinge = Instance.new("HingeConstraint")
-		hinge.Attachment0, hinge.Attachment1 = a0, a1
-		hinge.ActuatorType = Enum.ActuatorType.Motor
-		hinge.MotorMaxTorque = math.huge
-		hinge.MotorMaxAcceleration = math.huge
-		hinge.AngularVelocity = (2 * math.pi) / (2 + 3 * (p.Timing or 1.2)) * (p.Safe and 0.6 or 1)
-		hinge.Parent = hub
-		bar.AncestryChanged:Connect(function()
-			if bar:IsDescendantOf(workspace) then
-				pcall(function() bar:SetNetworkOwner(nil) end)
+		P(m, { Name = "Hub", Size = Vector3.new(1, 1.5, 1), CFrame = at(o, 14, 0.75, 0), Color = Color3.fromRGB(40, 40, 45) })
+		local center = at(o, 14, 1.6, 0)
+		local len = w - 1
+		local bar = P(m, { Name = "SpinBar", Size = Vector3.new(len, 0.6, 0.6), CFrame = center, CanCollide = false,
+			CanTouch = false, Color = DANGER, Material = Enum.Material.Neon })
+		local hitbox = P(m, { Name = "SpinHitbox", Size = Vector3.new(len, 1, 1), CFrame = center, Anchored = false,
+			Massless = true, CanCollide = false, Transparency = 1 })
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1 = bar, hitbox
+		weld.Parent = bar
+		lethal(hitbox, p)
+		hitbox.Transparency = 1
+		local omega = (2 * math.pi) / (2 + 3 * (p.Timing or 1.2)) * (p.Safe and 0.6 or 1)
+		task.spawn(function()
+			while m.Parent == nil do task.wait(0.2) end
+			local t0 = os.clock()
+			while m.Parent do
+				RunService.Heartbeat:Wait()
+				bar.CFrame = center * CFrame.Angles(0, omega * (os.clock() - t0), 0)
+				for _, plr in ipairs(Players:GetPlayers()) do -- backup for Touched on moved parts
+					local c = plr.Character
+					local root = c and c:FindFirstChild("HumanoidRootPart")
+					if root then
+						local rel = bar.CFrame:PointToObjectSpace(root.Position)
+						if math.abs(rel.X) < len / 2 and math.abs(rel.Z) < 1.3 and rel.Y < 2 and rel.Y > -3.2 then
+							hurt(c, p)
+						end
+					end
+				end
 			end
 		end)
 	end)
