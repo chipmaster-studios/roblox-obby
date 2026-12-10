@@ -283,6 +283,14 @@ local function setupPlayer(player)
 		end
 		coinCount.Value = n
 	end
+	-- The Insider: coins count double, including ones already picked up (rebuilt from Coin_ keys)
+	player:GetAttributeChangedSignal("Insider"):Connect(function()
+		local got = 0
+		for attr, v in pairs(player:GetAttributes()) do
+			if attr:match("^Coin_") and v then got += 1 end
+		end
+		coinCount.Value = got * (player:GetAttribute("Insider") and 2 or 1)
+	end)
 	loaded[player] = true
 	if not player:GetAttribute("CP") then player:SetAttribute("CP", 1) end
 
@@ -339,7 +347,7 @@ local function setupPlayer(player)
 				towerLabel.Text = ("Floor 1: %s"):format(SECTIONS[t] or "")
 				levelLabel.Text = ("Floor 1 / 10 · Level %d"):format((level - 1) % PER_TOWER + 1)
 			end
-			coinLabel.Text = ("Coins: %d / %d"):format(coinCount.Value, TOTAL_COINS)
+			coinLabel.Text = ("Coins: %d / %d"):format(coinCount.Value, TOTAL_COINS * (player:GetAttribute("Insider") and 2 or 1))
 			local done = (t > TOWERS) and TOTAL_LEVELS or math.min(level, TOTAL_LEVELS)
 			barFill.Size = UDim2.new(done / TOTAL_LEVELS, 0, 1, 0)
 			barText.Text = (t > TOWERS) and "Boss" or ("Level %d / %d"):format(done, TOTAL_LEVELS)
@@ -547,17 +555,45 @@ Players.PlayerRemoving:Connect(function(player) zapped[player] = nil end)
 
 -- Coins: each coin counts once per player and never comes back -------------
 -- TowerClient hides coins you've collected (player attribute "Coin_<name>").
+-- The Insider game pass (player attribute "Insider", set by the Insider script): each coin is
+-- worth 2, and coins within 2 extra studs are picked up (checked by distance below).
+local function coinValue(player) return player:GetAttribute("Insider") and 2 or 1 end
+local function collect(player, coin)
+	local stats = getStats(player)
+	local key = "Coin_" .. coin.Name
+	if not stats or player:GetAttribute(key) then return end
+	player:SetAttribute(key, true)
+	stats.Coins.Value += coinValue(player)
+	coin.CoinSound:Play()
+end
+local coinParts = {}
 forEachPart(coins, function(coin)
 	addSound(coin, "CoinSound", "rbxasset://sounds/electronicpingshort.wav")
+	table.insert(coinParts, coin)
 	coin.Touched:Connect(function(hit)
 		local player = getPlayer(hit)
-		local stats = getStats(player)
-		local key = "Coin_" .. coin.Name
-		if not stats or player:GetAttribute(key) then return end
-		player:SetAttribute(key, true)
-		stats.Coins.Value += 1
-		coin.CoinSound:Play()
+		if player then collect(player, coin) end
 	end)
+end)
+-- coin magnet: +2 studs on top of the normal touch reach (coin radius 1.5 + body ~2)
+task.spawn(function()
+	while true do
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player:GetAttribute("Insider") then
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				if root and hum and hum.Health > 0 then
+					for _, coin in ipairs(coinParts) do
+						if coin.Parent and not player:GetAttribute("Coin_" .. coin.Name)
+							and (coin.Position - root.Position).Magnitude <= 5.5 then
+							collect(player, coin)
+						end
+					end
+				end
+			end
+		end
+		task.wait(0.1)
+	end
 end)
 
 -- Falling: below your level's DeathY sends you to your tower's start --------
