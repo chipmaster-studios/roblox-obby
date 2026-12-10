@@ -4,7 +4,7 @@
 File → Publish to Roblox As… → confirm place 130363175351787 → Overwrite. (This bumps the version and sometimes nudges review.)
 
 ## Creator Hub
-Open the game → ⋯ → Configure this Place → Access → Playable Devices.
+Creator Hub → the game → Audience → Advanced settings → Device type (also reachable from Studio: File → Experience Settings → Additional Settings → Audience > Access). Console was unchecked by default.
 If the Console checkbox exists: check it → Agree → Save.
 If it's missing or greyed out: the rating is still in review. There's nothing to click yet.
 
