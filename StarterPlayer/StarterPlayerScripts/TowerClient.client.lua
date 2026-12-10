@@ -20,6 +20,19 @@ local player = Players.LocalPlayer
 -- Shift lock: press Left Shift to lock the camera behind the character.
 -- Touch players get an on-screen toggle in the same corner as the creator Fly button.
 local shiftLocked = false
+local RunService = game:GetService("RunService")
+RunService:BindToRenderStep("ObbyShiftLockFacing", Enum.RenderPriority.Camera.Value + 1, function()
+	if not shiftLocked then return end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local camera = Workspace.CurrentCamera
+	if not root or not camera then return end
+	local look = camera.CFrame.LookVector
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	if flatLook.Magnitude > 0.001 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
+	end
+end)
 local shiftLockButton
 local shiftLockConnections = {}
 local function setShiftLock(on)
