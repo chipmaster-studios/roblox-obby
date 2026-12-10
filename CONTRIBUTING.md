@@ -2,14 +2,14 @@
 
 ## Clone & first push
 ```
-git clone https://github.com/pallmy/roblox-obby
+git clone https://github.com/chipmaster-studios/roblox-obby
 cd roblox-obby
 git pull          # 1. get everyone's latest
 # 2. change your file   3. paste it into Studio and test with F5
 git add . && git commit -m "what you changed" && git push   # 4. share it
 ```
 
-Read `README.md` and `PRE-FLIGHT.md` first. Give them to your AI too.
+Read `README.md` and `PRE-FLIGHT.md` first. Give your AI `AGENTS.md` (the house rules for assistants): on ChatGPT, paste it into your Project's Instructions.
 
 ## Who owns what
 Each person edits only their own files, so nobody overwrites anyone else.
