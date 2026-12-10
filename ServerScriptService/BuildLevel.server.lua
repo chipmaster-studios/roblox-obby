@@ -462,6 +462,65 @@ if pad1 then
 	end
 end
 
+-- Background: haze, clouds, dark factory ground and a ring of distant city towers with
+-- glowing windows. All built-in Roblox effects and plain parts, no uploaded assets.
+local function buildBackground()
+	if Workspace:FindFirstChild("Skyline") then return end
+	local Lighting = game:GetService("Lighting")
+	if not Lighting:FindFirstChildOfClass("Atmosphere") then
+		local atmo = Instance.new("Atmosphere")
+		atmo.Density = 0.35
+		atmo.Offset = 0.1
+		atmo.Color = Color3.fromRGB(190, 200, 230)
+		atmo.Decay = Color3.fromRGB(90, 80, 130)
+		atmo.Glare = 0.3
+		atmo.Haze = 1.5
+		atmo.Parent = Lighting
+	end
+	local terrain = Workspace:FindFirstChildOfClass("Terrain")
+	if terrain and not terrain:FindFirstChildOfClass("Clouds") then
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.55
+		clouds.Density = 0.6
+		clouds.Parent = terrain
+	end
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate and baseplate:IsA("BasePart") then
+		baseplate.Color = Color3.fromRGB(35, 36, 42)
+		baseplate.Material = Enum.Material.Concrete
+		local tex = baseplate:FindFirstChildOfClass("Texture")
+		if tex then tex:Destroy() end
+	end
+
+	local skyline = Instance.new("Folder")
+	skyline.Name = "Skyline"
+	skyline.Parent = Workspace
+	local center = Vector3.new(30, 0, 40)
+	local glows = { Color3.fromRGB(0, 140, 255), Color3.fromRGB(160, 60, 255), Color3.fromRGB(255, 40, 60), Color3.fromRGB(118, 255, 3) }
+	local rng = Random.new(7) -- fixed seed: same skyline every server
+	local COUNT = 28
+	for i = 1, COUNT do
+		local angle = (i / COUNT) * math.pi * 2 + rng:NextNumber(-0.08, 0.08)
+		local dist = rng:NextNumber(330, 420)
+		local w, d = rng:NextNumber(24, 50), rng:NextNumber(24, 50)
+		local h = rng:NextNumber(80, 260)
+		local pos = center + Vector3.new(math.cos(angle) * dist, h / 2, math.sin(angle) * dist)
+		local tower = part({ Name = "Building", Size = Vector3.new(w, h, d), CFrame = CFrame.lookAt(pos, Vector3.new(center.X, pos.Y, center.Z)),
+			Color = Color3.fromRGB(28, 28, 36), Material = Enum.Material.Metal, CanCollide = false, CastShadow = false, Parent = skyline })
+		local glow = glows[rng:NextInteger(1, #glows)]
+		-- window strips on the face looking at the course
+		for k = 1, math.floor(h / 22) do
+			part({ Name = "Windows", Size = Vector3.new(w * 0.8, 1.2, 0.4),
+				CFrame = tower.CFrame * CFrame.new(0, -h / 2 + k * 22, -d / 2 - 0.2),
+				Color = glow, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false, Parent = skyline })
+		end
+		-- antenna light on top
+		part({ Name = "Beacon", Size = Vector3.new(2, 2, 2), Position = pos + Vector3.new(0, h / 2 + 1, 0),
+			Color = glow, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false, Parent = skyline })
+	end
+end
+buildBackground()
+
 -- Conveyors flip direction every 3 seconds; they flash white for 0.5 s first (the warning)
 if #conveyors > 0 then
 	task.spawn(function()
