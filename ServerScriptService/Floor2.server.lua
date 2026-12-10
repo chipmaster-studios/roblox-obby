@@ -314,6 +314,21 @@ task.spawn(function()
 	end)
 end)
 
+-- owner checkpoint jump on Floor 2 (same RemoteEvent as Floor 1, created by GameManager)
+task.spawn(function()
+	local ev = ReplicatedStorage:WaitForChild("OwnerCheckpoint", 30)
+	if not ev then return end
+	ev.OnServerEvent:Connect(function(player, step)
+		if player:GetAttribute("Floor") ~= 2 or not trusted(player) then return end
+		if step ~= 1 and step ~= -1 then return end
+		local cp = math.clamp((player:GetAttribute("F2CP") or 1) + step, 1, #CPS)
+		player:SetAttribute("F2CP", cp)
+		player:SetAttribute("F2Level", CPS[cp].Level)
+		sendToCP(player)
+		task.spawn(save, player)
+	end)
+end)
+
 local function playerOf(hit)
 	local c = hit and hit.Parent
 	local p = c and Players:GetPlayerFromCharacter(c)

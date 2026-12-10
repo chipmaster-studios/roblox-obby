@@ -454,6 +454,29 @@ local function trusted(player)
 end
 Players.PlayerRemoving:Connect(function(player) trustedCache[player] = nil end)
 
+-- Owner checkpoint jump: the game's owner (and Studio) can step back or forward one checkpoint
+-- with the OwnerTools buttons. Floor 2 players are handled by the Floor2 script on the same event.
+local ownerCP = ReplicatedStorage:FindFirstChild("OwnerCheckpoint") or Instance.new("RemoteEvent")
+ownerCP.Name = "OwnerCheckpoint"
+ownerCP.Parent = ReplicatedStorage
+local function isOwner(player)
+	if game:GetService("RunService"):IsStudio() then return true end
+	return game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
+end
+ownerCP.OnServerEvent:Connect(function(player, step)
+	if not isOwner(player) or player:GetAttribute("Floor") == 2 then return end
+	if step ~= 1 and step ~= -1 then return end
+	local cp = math.clamp(cpOf(player) + step, 1, math.max(#CPS, 1))
+	local info = CPS[cp]
+	local stats = getStats(player)
+	if not info or not stats then return end
+	player:SetAttribute("CP", cp)
+	stats.Tower.Value = info.Tower
+	player:SetAttribute("Level", info.Level)
+	sendToCheckpoint(player)
+	task.spawn(saveProgress, player)
+end)
+
 local function hookCheckpoint(cp)
 	local index = cp:GetAttribute("CP")
 	if not index then return end

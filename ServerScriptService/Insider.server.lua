@@ -16,7 +16,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 
-local GAMEPASS_ID = 0 -- FILL_ME_GAMEPASS_ID: create "The Insider" (R$99) in Creator Dashboard, paste its ID here
+local GAMEPASS_ID = 2117431340 -- "The Insider" (R$99), created in Creator Dashboard
 local TRUST_NEEDED = 3
 
 local owns = {}       -- cached per player on join (and after a purchase)
