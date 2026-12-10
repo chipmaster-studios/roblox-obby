@@ -12,6 +12,8 @@ local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local wallJumpSuccess = ReplicatedStorage:WaitForChild("WallJumpSuccess", 30)
 
 local player = Players.LocalPlayer
 
@@ -29,7 +31,7 @@ local function findWall(root)
 	for _, dir in ipairs({ Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis }) do
 		local hit = Workspace:Raycast(root.Position, dir * 2.5, params)
 		if hit and hit.Instance:GetAttribute("WallJump") then
-			return hit.Normal
+			return hit.Normal, hit.Instance
 		end
 	end
 end
@@ -41,10 +43,11 @@ UserInputService.JumpRequest:Connect(function()
 	if not humanoid or not root then return end
 	if humanoid.FloorMaterial ~= Enum.Material.Air then return end -- only in mid-air
 	if os.clock() - lastKick < COOLDOWN then return end
-	local normal = findWall(root)
+	local normal, wall = findWall(root)
 	if normal then
 		lastKick = os.clock()
 		root.AssemblyLinearVelocity = Vector3.new(normal.X * WALL_PUSH, WALL_UP, normal.Z * WALL_PUSH)
+		if wallJumpSuccess then wallJumpSuccess:FireServer(wall) end
 	end
 end)
 
@@ -210,7 +213,6 @@ for attr, value in pairs(player:GetAttributes()) do
 end
 
 -- 5. Referral banner and neon companion skin ---------------------------------
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 task.spawn(function()
 	local bannerEvent = ReplicatedStorage:WaitForChild("ReferralBanner", 30)
 	if not bannerEvent then return end
