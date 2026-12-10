@@ -191,7 +191,7 @@ end
 local function deathYFor(player)
 	local info = CPS[cpOf(player)]
 	if info and info.Tower <= TOWERS then
-		return info.Pos.Y - 12 -- the course only climbs after a checkpoint
+		return info.DeathY or (info.Pos.Y - 12) -- 12 below the lowest point since this checkpoint
 	end
 	return deathY(player:GetAttribute("Level") or 1)
 end
@@ -404,10 +404,11 @@ local function forEachPart(folder, hook)
 			hook(child)
 		end
 	end
-	for _, child in ipairs(folder:GetChildren()) do
+	-- descendants: obstacle modules are Models inside level folders
+	for _, child in ipairs(folder:GetDescendants()) do
 		try(child)
 	end
-	folder.ChildAdded:Connect(try)
+	folder.DescendantAdded:Connect(try)
 end
 
 -- Sounds are built into the Roblox client (rbxasset://), not uploaded assets

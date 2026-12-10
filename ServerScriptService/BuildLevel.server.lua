@@ -316,36 +316,30 @@ local function buildStartCoin()
 	addLight(coin, Color3.fromRGB(255, 215, 0), 10)
 end
 
--- Teaching rule (hardcoded): every level must run
---   start -> intro (new technique, safe) -> practice (new technique) -> test (previous level's
---   technique, then the new one) -> run -> end,
--- use only techniques it or an earlier level introduced, and introduce exactly one.
--- A level that breaks this is reported in Output so it gets fixed before publishing.
-local function checkTeaching()
-	local order = { start = 1, intro = 2, practice = 3, test = 4, run = 5, checkpoint = 5, ["end"] = 6 }
-	local known = {}
-	for g, level in ipairs(Levels) do
-		local rank, problems, newOnes = 0, {}, {}
-		local prev = Levels.Techniques and Levels.Techniques[math.max(1, g - 1)]
-		for _, plat in ipairs(level.Platforms) do
-			local r = order[plat.Role] or 0
-			if r < rank then table.insert(problems, "role '" .. tostring(plat.Role) .. "' out of order") end
-			rank = math.max(rank, r)
-			if plat.Role == "intro" or plat.Role == "practice" then
-				if plat.Tech ~= level.NewTechnique then table.insert(problems, plat.Role .. " is not the new technique") end
-			end
-			if plat.Tech and plat.Tech ~= level.NewTechnique and not known[plat.Tech] and plat.Tech ~= prev then
-				table.insert(problems, "uses '" .. plat.Tech .. "' before it was introduced")
-			end
-		end
-		known[level.NewTechnique or ""] = true
-		for t in pairs(known) do newOnes[t] = true end
-		if #problems > 0 then
-			warn(("[BuildLevel] Level %d breaks the teaching rule: %s"):format(g, table.concat(problems, "; ")))
+-- Obstacle library: every level is built from ReplicatedStorage.ObstacleLibrary modules.
+local libModule = ReplicatedStorage:WaitForChild("ObstacleLibrary", 10)
+local okLib, Library = false, nil
+if libModule then
+	okLib, Library = pcall(require, libModule)
+end
+if not okLib or type(Library) ~= "table" then
+	warn("[BuildLevel] ReplicatedStorage.ObstacleLibrary missing or failed to load: " .. tostring(Library) .. ". Levels not built.")
+	Library = {}
+end
+
+-- Startup guard: a level that names a module the library doesn't have is skipped, with the
+-- exact missing name in Output (no silent failure on Play).
+local function missingModules(level)
+	local missing = {}
+	for _, el in ipairs(level.Elements or {}) do
+		local entry = Library[el.Name]
+		if type(entry) ~= "table" or type(entry.BuildFunction) ~= "function" then
+			table.insert(missing, el.Name)
 		end
 	end
+	for _, name in ipairs(level.Missing or {}) do table.insert(missing, name) end
+	return missing
 end
-checkTeaching()
 
 -- Course --------------------------------------------------------------------
 if #checkpoints:GetChildren() == 0 then
@@ -360,69 +354,29 @@ if #checkpoints:GetChildren() == 0 then
 	end
 
 	for g, level in ipairs(Levels) do
-		-- each level in a tower gets its own shade so neighbouring stages don't blur together
-		local theme = level.Theme:Lerp(Color3.new(1, 1, 1), ((level.LevelIndex - 1) % 3) * 0.18)
-		for _, plat in ipairs(level.Platforms) do
-			-- every timed mechanic uses this platform's TimingWindow (intro steps get a slow one)
-			local tn = Levels.Tune(plat.Timing or level.TimingWindow or 1.2)
-			local name = ("T%dL%d_%s%d"):format(level.TowerIndex, level.LevelIndex, plat.Kind, plat.Index)
-			local p = part({ Name = name, Size = plat.Size, Position = plat.Pos, Color = dim(theme),
-				Material = Enum.Material.Metal, Parent = course, Attributes = { Level = g } })
-			local kind = plat.Kind
-			local right = Vector3.new(plat.Dir.Z, 0, -plat.Dir.X)
-			if kind ~= "s" and kind ~= "truss" then
-				p.Material, p.Color = Enum.Material.Neon, theme
-			end
-			if kind == "conv" then
-				makeConveyor(p, plat.Dir, tn.Conv)
-			elseif kind == "tile" then
-				p.Color = DANGER
-				makeDisappearing(p, plat.PhaseOffset or 0, tn.TileSolid)
-			elseif kind == "rot" then
-				makeRotating(p, tn.Rot)
-			elseif kind == "pad" then
-				p.Color = Color3.fromRGB(255, 220, 40)
-				p:SetAttribute("Launch", plat.Launch)
-				addLight(p, p.Color, 14)
-			elseif kind == "truss" then
-				makeTruss(p, plat, course)
-			elseif kind == "slide" then
-				makeSlide(p, right, tn.SlideAmp, tn.SlideTime, plat.Index * 0.7)
-			elseif kind == "fall" then
-				p.Color = DANGER
-				makeFalling(p, tn.FallDelay)
-			elseif kind == "laser" then
-				p.Material, p.Color = Enum.Material.Metal, dim(theme)
-				makeLaser(p, plat, tn.Laser, g, plat.Safe or false, course, tn.LaserPause)
-			end
-			-- level checkpoint (start / middle / thirds): green stripe across the platform
-			if plat.CP then
-				p:SetAttribute("CP", plat.CP)
-				local across = (plat.Dir.Z ~= 0) and plat.Size.X or plat.Size.Z
-				part({ Name = name .. "_CPStripe", Size = (plat.Dir.Z ~= 0) and Vector3.new(across, 0.2, 1.2) or Vector3.new(1.2, 0.2, across),
-					Position = Vector3.new(plat.Pos.X, plat.Top + 0.1, plat.Pos.Z), Color = Color3.fromRGB(118, 255, 3),
-					Material = Enum.Material.Neon, CanCollide = false, Parent = course })
-			end
-			-- safe introduction: a catch floor under (and before) every intro step
-			if plat.Safe and kind ~= "wall" and kind ~= "truss" then
-				makeNet(plat, (kind == "slide") and tn.SlideAmp or 0, theme, course, g)
-			end
-			if kind == "wall" then
-				p.Color = theme
-				p:SetAttribute("WallJump", true)
-				-- white strip on the wall face; TowerClient makes it glow as you get close
-				local strip = part({ Name = name .. "_Strip", Size = (plat.Dir.Z ~= 0) and Vector3.new(plat.Size.X, 0.4, 0.2) or Vector3.new(0.2, 0.4, plat.Size.Z),
-					Position = plat.Pos - plat.Dir * (((plat.Dir.Z ~= 0) and plat.Size.Z or plat.Size.X) / 2 + 0.1),
-					Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, CanCollide = false, Parent = course,
-					Attributes = { WallStrip = true } })
-				addLight(strip, theme, 10)
-			end
-			-- "beam" is just a 1-stud neon part
+		local missing = missingModules(level)
+		if #missing > 0 then
+			warn(("[BuildLevel] Level %d skipped: ObstacleLibrary has no module named %s"):format(g, table.concat(missing, ", ")))
+			continue
 		end
+		local levelFolder = Instance.new("Folder")
+		levelFolder.Name = ("Level%02d"):format(g)
+		for i, el in ipairs(level.Elements) do
+			local ok, m = pcall(Library[el.Name].BuildFunction, el.Params)
+			if ok and typeof(m) == "Instance" then
+				m.Name = ("%02d_%s"):format(i, el.Name)
+				for _, d in ipairs(m:GetDescendants()) do
+					if d:IsA("BasePart") and d:GetAttribute("Level") == nil then
+						d:SetAttribute("Level", g)
+					end
+				end
+				m.Parent = levelFolder
+			else
+				warn(("[BuildLevel] Level %d: module '%s' failed to build: %s"):format(g, el.Name, tostring(m)))
+			end
+		end
+		levelFolder.Parent = course
 		addDecor(level, course)
-		if level.Safe then
-			addRails(level, course, g)
-		end
 		for n, pos in ipairs(level.CoinPositions) do
 			part({ Name = ("Coin_%d_%d"):format(g, n), Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 3, 3),
 				CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)),

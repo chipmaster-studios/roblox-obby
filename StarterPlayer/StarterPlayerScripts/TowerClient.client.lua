@@ -70,8 +70,8 @@ if courseFolder then
 			table.insert(strips, p)
 		end
 	end
-	for _, p in ipairs(courseFolder:GetChildren()) do hookPart(p) end
-	courseFolder.ChildAdded:Connect(hookPart)
+	for _, p in ipairs(courseFolder:GetDescendants()) do hookPart(p) end
+	courseFolder.DescendantAdded:Connect(hookPart)
 	-- wall-jump strips glow when you're within 14 studs, so you know where to kick
 	task.spawn(function()
 		while true do
