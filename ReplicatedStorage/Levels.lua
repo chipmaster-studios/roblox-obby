@@ -11,7 +11,8 @@
 --     level and one not in the level two back, and never repeats any of the last 3 category sets.
 --   * Highest DifficultyTier per level: 1,1,2,1,3,3 / 2,3,3,3,4,4 / 4,4,5,4,5,5 (breather dips).
 --   * New modules debut in TeachSafe levels and appear in 2+ later levels; rising_lava and
---     darkness_zone debut in Section 3. galloping_bridge: TeachSafe debut L12, then L16, L18. Pendulums: at most 4 instances in total.
+--     darkness_zone debut in Section 3. galloping_bridge: TeachSafe debut L12, then L16, L18.
+--     cantilever_resonator: TeachSafe debut L12, then L18. Pendulums: at most 4 instances in total.
 -- CheckpointPositions = obstacle numbers AFTER which a checkpoint pad is built
 -- (every level also starts on one). Levels 1-5: start only; 6-11: middle; 12-18: thirds.
 
@@ -166,7 +167,7 @@ local DEFS = {
 			{ Name = "rotating_ring", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "button_sequence", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "galloping_bridge", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
-			{ Name = "wind_zone", Params = { Width = 10, Timing = 1.5, Gap = 3, WindSide = 1 } },
+			{ Name = "cantilever_resonator", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "shoving_platform", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "slippery_part", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "low_gravity", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
@@ -264,7 +265,7 @@ local DEFS = {
 			{ Name = "galloping_bridge", Params = { Width = 4.1, Timing = 0.4, Gap = 6 } },
 			{ Name = "vanishing_tile", Params = { Width = 4.1, Timing = 0.4, Gap = 6 } },
 			{ Name = "jump_pad", Params = { Width = 4.1, Timing = 0.4, Gap = 6 } },
-			{ Name = "wind_zone", Params = { Width = 4.1, Timing = 0.4, Gap = 6, WindSide = 1 } },
+			{ Name = "cantilever_resonator", Params = { Width = 4.1, Timing = 0.4, Gap = 6 } },
 			{ Name = "speed_booster", Params = { Width = 4.1, Timing = 0.4, Gap = 6 } },
 			{ Name = "low_gravity", Params = { Width = 4.1, Timing = 0.4, Gap = 6 } },
 			{ Name = "button", Params = { Width = 4.1, Timing = 0.4, Gap = 6 } },

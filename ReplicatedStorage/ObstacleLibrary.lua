@@ -1143,5 +1143,92 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 		end)
 	end)
 
+-- cantilever_resonator (ENVIRONMENT, tier 5): a 24-stud beam pivoting at its base. A pedestal
+-- ProximityPrompt steps the driving frequency through FreqValues. Amplitude follows a driven
+-- damped oscillator's response:
+--   amplification(f) = 1 / sqrt((1 - (f/fn)^2)^2 + (2*zeta*f/fn)^2)
+--   angle(t) [deg]   = A_static * amplification(f) * sin(2*pi*f*t)       (t = server time)
+-- The beam pitches tip-up/tip-down around its base (anchored, CFrame set every Heartbeat, velocity
+-- matched like pendulum_chain). No HingeConstraint.
+-- Launch: the beam is tagged "Resonator". ZoneEffects (client: your own character's physics)
+-- launches you once per life, if you stand on the beam while peak amplitude > LaunchThreshold and
+-- the beam is swinging up: +LaunchVelocity up and +15 studs/s forward, onto the exit pad (the
+-- next obstacle starts right after it). The frequency resets to the first value when a player
+-- dies in the section, so a retry starts the same way. The beam keeps swinging at the current
+-- frequency for everyone to see.
+def("cantilever_resonator", "ENVIRONMENT", 5,
+	{ Width = 8, Gap = 4, BeamLength = 24, BeamWidth = 4, NaturalFreq = 2.0, DampingRatio = 0.05, A_static = 2,
+		FreqValues = { 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6 }, LaunchThresholdDegrees = 12, LaunchVelocity = 120 },
+	function(p) return { Length = 6 + (p.BeamLength or 24) + 12 + 14, Rise = 0, MinRise = 0, ExitWidth = 14 } end,
+	function(m, o, p)
+		local L, bw = p.BeamLength, p.BeamWidth
+		local w = width(p, 8)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		local landStart = 6 + L + 12
+		slab(m, o, landStart, landStart + 14, 0, 14, { Name = "Exit", Color = p.Color }) -- wide landing
+		local pivot = at(o, 6, -0.25, 0)
+		local beam = P(m, { Name = "ResonatorBeam", Size = Vector3.new(bw, 0.5, L), CFrame = pivot * CFrame.new(0, 0, -L / 2),
+			Color = Color3.fromRGB(170, 180, 195), Material = Enum.Material.DiamondPlate })
+		CollectionService:AddTag(beam, "Resonator")
+		beam:SetAttribute("LaunchDir", o.LookVector)
+		beam:SetAttribute("LaunchVelocity", p.LaunchVelocity)
+		beam:SetAttribute("Threshold", p.LaunchThresholdDegrees)
+		local strobe = P(m, { Name = "Strobe", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2),
+			CFrame = at(o, 4, 1.5, -(w / 2 - 1)), Material = Enum.Material.Neon, CanCollide = false, Color = FLASH })
+		local gui = Instance.new("BillboardGui")
+		gui.Size, gui.StudsOffset, gui.AlwaysOnTop = UDim2.fromOffset(120, 40), Vector3.new(0, 2.5, 0), false
+		gui.Parent = strobe
+		local label = Instance.new("TextLabel")
+		label.Size, label.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+		label.TextColor3, label.TextStrokeTransparency, label.TextScaled = Color3.new(1, 1, 1), 0, true
+		label.Font = Enum.Font.GothamBold
+		label.Parent = gui
+		local pedestal = P(m, { Name = "Pedestal", Size = Vector3.new(1.5, 3.5, 1.5), CFrame = at(o, 3, 1.75, w / 2 - 1),
+			Color = Color3.fromRGB(60, 200, 255), Material = Enum.Material.Neon })
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText, prompt.ObjectText = "Sweep Frequency", "Resonator"
+		prompt.RequiresLineOfSight, prompt.Style = false, Enum.ProximityPromptStyle.Default
+		prompt.MaxActivationDistance = 12
+		prompt.Parent = pedestal
+
+		local values = p.FreqValues
+		local idx = 1
+		local function amplitudeDeg(f)
+			local r = f / p.NaturalFreq
+			return p.A_static / math.sqrt((1 - r * r) ^ 2 + (2 * p.DampingRatio * r) ^ 2)
+		end
+		local function apply()
+			local f = values[idx]
+			beam:SetAttribute("Freq", f)
+			beam:SetAttribute("AmpDeg", amplitudeDeg(f))
+			label.Text = string.format("%.1f Hz", f)
+		end
+		apply()
+		prompt.Triggered:Connect(function()
+			idx = idx % #values + 1
+			apply()
+		end)
+		onDeathIn(m, at(o, (landStart + 14) / 2, -10, 0), Vector3.new(40, 80, landStart + 20), function()
+			idx = 1
+			apply()
+		end)
+		local CYAN = Color3.fromRGB(0, 230, 255)
+		running(m, function(t, dt)
+			local f = values[idx]
+			local deg = amplitudeDeg(f) * math.sin(2 * math.pi * f * t)
+			local a = math.rad(deg)
+			local cf = pivot * CFrame.Angles(a, 0, 0) * CFrame.new(0, 0, -L / 2)
+			local old = beam.Position
+			beam.CFrame = cf
+			-- carry riders: linear velocity of the beam centre + angular velocity about the pivot axis
+			beam.AssemblyLinearVelocity = (cf.Position - old) / math.max(dt, 1 / 240)
+			local omega = math.rad(amplitudeDeg(f)) * 2 * math.pi * f * math.cos(2 * math.pi * f * t)
+			beam.AssemblyAngularVelocity = pivot.RightVector * omega
+			-- strobe: white <-> cyan at 2x the applied frequency
+			local s = 0.5 + 0.5 * math.sin(2 * math.pi * f * 2 * t)
+			strobe.Color = FLASH:Lerp(CYAN, s)
+		end)
+	end)
+
 Lib.Entries = entries
 return Lib

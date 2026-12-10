@@ -1,7 +1,8 @@
 -- ZoneEffects (LocalScript) -> StarterPlayerScripts
 -- Applies the region effects the server tags in ObstacleLibrary to YOUR character (the client owns
 -- its character's physics): WindZone push, LowGravity (half gravity, x1.6 jump, blue tint),
--- Sticky (half jump), Bouncy (fall speed -> launch), Darkness (black lighting + close fog).
+-- Sticky (half jump), Bouncy (fall speed -> launch), Darkness (black lighting + close fog),
+-- Resonator (launch off a resonating beam).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
@@ -26,6 +27,7 @@ end
 local baseJumpPower, baseJumpHeight
 local inLow, inDark, saved = false, false, nil
 local lastBounce = 0
+local launched = false
 
 RunService.Heartbeat:Connect(function(dt)
 	local c = player.Character
@@ -62,6 +64,19 @@ RunService.Heartbeat:Connect(function(dt)
 			root.AssemblyLinearVelocity = Vector3.new(v.X, -vy * 1.05 + 10, v.Z)
 		end
 	end
+	-- Resonator launch: once per life, standing on the beam, peak amplitude over threshold, and
+	-- the beam swinging up (d/dt of sin(2*pi*f*t) > 0, using the shared server clock).
+	if ray and CollectionService:HasTag(ray.Instance, "Resonator") and not launched then
+		local beam = ray.Instance
+		local f = beam:GetAttribute("Freq") or 1
+		local t = workspace:GetServerTimeNow()
+		if (beam:GetAttribute("AmpDeg") or 0) > (beam:GetAttribute("Threshold") or 12)
+			and math.cos(2 * math.pi * f * t) > 0 then
+			launched = true
+			local dir = beam:GetAttribute("LaunchDir") or Vector3.zero
+			root.AssemblyLinearVelocity += Vector3.new(0, beam:GetAttribute("LaunchVelocity") or 120, 0) + dir * 15
+		end
+	end
 	local _ = floor
 
 	local dark = anyInside("Darkness", pos) ~= nil
@@ -82,4 +97,5 @@ player.CharacterAdded:Connect(function()
 	workspace.Gravity = BASE_G
 	tint.Enabled = false
 	baseJumpPower, baseJumpHeight = nil, nil
+	launched = false
 end)
