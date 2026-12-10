@@ -1,7 +1,7 @@
 # Xbox check
 
 ## Studio
-File → Publish to Roblox As… → confirm place 130363175351787 → Overwrite. (This bumps the version and sometimes nudges review.)
+File → Publish to Roblox As… → confirm place 77953459277729 → Overwrite. (This bumps the version and sometimes nudges review.)
 
 ## Creator Hub
 Creator Hub → the game → Audience → Advanced settings → Device type (also reachable from Studio: File → Experience Settings → Additional Settings → Audience > Access). Console was unchecked by default.
@@ -22,4 +22,4 @@ Roblox on Xbox → same account → search the exact title "Chipmaster Obby" →
 3. It's been 15+ minutes since the last save.
 
 ## Escalation
-Post on devforum.roblox.com with the place ID (130363175351787), the rating state, and the timestamp. Ask whether a version bump or a manual review is possible.
+Post on devforum.roblox.com with the place ID (77953459277729), the rating state, and the timestamp. Ask whether a version bump or a manual review is possible.

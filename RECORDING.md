@@ -1,7 +1,7 @@
 # Recording gameplay clips
 
 Three ways to capture footage, easiest first. Record in the **live game**
-(https://www.roblox.com/games/130363175351787), not Studio, so clips match what players get.
+(https://www.roblox.com/games/77953459277729), not Studio, so clips match what players get.
 
 ## 1. Phone screen record (easiest, already vertical)
 Best for TikTok: it records 9:16 with no cropping.

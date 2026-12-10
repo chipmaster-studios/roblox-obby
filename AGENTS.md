@@ -8,7 +8,7 @@ These are defaults, not rules. The devs decide, and anyone can change this file.
 
 ## The project
 - **Chipmaster Obby**, a Roblox obby. Repo: `chipmaster-studios/roblox-obby`.
-  Roblox group: Chipmaster Studios. Experience 10783706551, place 130363175351787.
+  Roblox group: Chipmaster Studios. Experience 10784215506, place 77953459277729.
 - Three lead devs, all equal: James, Nico and Chris. Nobody's AI is the boss of
   anyone else's code.
 - Code is plain Luau files that get pasted into Studio (or synced). File name says where it goes:
@@ -27,7 +27,7 @@ These are defaults, not rules. The devs decide, and anyone can change this file.
 | `ServerScriptService/Floor2.server.lua` | All of Floor 2: build, saving, HUD, Beacon Engine boss. |
 | `ServerScriptService/GiantMouth.server.lua` | The Chipmaster (Floor 1 boss). |
 | `ServerScriptService/Companions.server.lua` | Companion characters. |
-| `ServerScriptService/Insider.server.lua` | "The Insider" game pass (ID 2117431340). |
+| `ServerScriptService/Insider.server.lua` | "The Insider" game pass (ID 2116345524). |
 | `FLOOR2-DESIGN.md` | Floor 2 design doc. |
 | `tools/gen_floor2.py` | Generates the Floor 2 level list. |
 

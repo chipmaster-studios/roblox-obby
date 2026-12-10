@@ -1,6 +1,6 @@
 # Chipmaster Obby: marketing
 
-Game link: https://www.roblox.com/games/130363175351787
+Game link: https://www.roblox.com/games/77953459277729
 
 > **Post only after the tower version is published.** These scripts describe the 3-tower
 > rebuild (commit J). The live game is still the older 18-stage version until you publish.
@@ -60,37 +60,37 @@ Hashtags (all posts): #Roblox #Obby #RobloxObby #HardcoreObby #ChipmasterObby
 
 **Day 1 (difficulty tease)**
 Tower 1 is the tutorial. Tower 3 has 3-stud platforms, 11-stud gaps and tiles that vanish every 2 seconds. Fall anywhere and you're back at the tower start.
-Chipmaster Obby on Roblox: https://www.roblox.com/games/130363175351787
+Chipmaster Obby on Roblox: https://www.roblox.com/games/77953459277729
 #Roblox #Obby #HardcoreObby
 
 **Day 2 (companion tease)**
 Five companions wait at the tower starts: Pixel, Volt, Byte, Glitch and Cache. Invite a friend and you both get a neon companion skin.
-https://www.roblox.com/games/130363175351787
+https://www.roblox.com/games/77953459277729
 #Roblox #RobloxObby #ChipmasterObby
 
 **Day 3 (Chipmaster tease)**
 At the top of the towers, The Chipmaster's jaw stays shut. Land on the last tile and it opens for 4 seconds. Jump in to win.
-https://www.roblox.com/games/130363175351787
+https://www.roblox.com/games/77953459277729
 #Roblox #Obby #ChipmasterObby
 
 **Day 4 (user challenge)**
 Can you beat Tower 3 without falling once? Reply with your attempts.
-Chipmaster Obby: https://www.roblox.com/games/130363175351787
+Chipmaster Obby: https://www.roblox.com/games/77953459277729
 #Roblox #HardcoreObby #RobloxObby
 
 **Day 5 (difficulty tease)**
 4 mechanics, one per level: spinning planks, conveyors that reverse every 3 s, vanishing tiles and 1-stud beams with wall-jumps. Each tower makes them meaner.
-https://www.roblox.com/games/130363175351787
+https://www.roblox.com/games/77953459277729
 #Roblox #Obby #HardcoreObby
 
 **Day 6 (companion / coins tease)**
 54 coins hidden across 18 levels. They never respawn. Collect all of them and The Chipmaster's arena turns gold for you.
-https://www.roblox.com/games/130363175351787
+https://www.roblox.com/games/77953459277729
 #Roblox #RobloxObby #ChipmasterObby
 
 **Day 7 (user challenge)**
 Weekend challenge: get eaten by The Chipmaster and post your win-screen time. Fastest one gets a shoutout.
-https://www.roblox.com/games/130363175351787
+https://www.roblox.com/games/77953459277729
 #Roblox #Obby #RobloxObby #HardcoreObby #ChipmasterObby
 
 ---
