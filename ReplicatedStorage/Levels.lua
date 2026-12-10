@@ -35,7 +35,6 @@ local DEFS = {
 		Obstacles = {
 			{ Name = "conveyor", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "ladder", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
-			{ Name = "wall_jump", Params = { Width = 10, Timing = 1.5, Gap = 3, WallLength = 4, WallOffset = 0.75, WallSide = -1 } },
 			{ Name = "jump_pad", Params = { Width = 10, Timing = 1.5, Gap = 3 } }
 		},
 		CheckpointPositions = {  } },
@@ -277,6 +276,18 @@ local DEFS = {
 		},
 		CheckpointPositions = { 4, 8 } },
 }
+
+
+-- Place a wall jump every three levels. Each one is one stud deeper than the last.
+for levelIndex, definition in ipairs(DEFS) do
+	if (levelIndex - 1) % 3 == 0 then
+		local source = definition.Obstacles[1]
+		local params = {}
+		for k, v in pairs((source and source.Params) or {}) do params[k] = v end
+		params.WallDepth = 4 + math.floor((levelIndex - 1) / 3)
+		table.insert(definition.Obstacles, math.ceil(#definition.Obstacles / 2), { Name = "wall_jump", Params = params })
+	end
+end
 
 ---------------------------------------------------------------------------
 -- Layout
