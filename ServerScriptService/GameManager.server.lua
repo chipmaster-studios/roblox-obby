@@ -195,6 +195,29 @@ local function sendToCheckpoint(player)
 	player:SetAttribute("Level", firstLevel(tower))
 end
 
+-- Saved progress: section reached + coins collected, so rejoining or a server restart
+-- doesn't send you back to the start. DataStore errors (e.g. in Studio) just skip saving.
+local DataStoreService = game:GetService("DataStoreService")
+local okStore, progressStore = pcall(function() return DataStoreService:GetDataStore("ObbyProgress") end)
+local loaded = {}
+local function loadProgress(player)
+	if not okStore then return nil end
+	local ok, data = pcall(function() return progressStore:GetAsync("p_" .. player.UserId) end)
+	return ok and type(data) == "table" and data or nil
+end
+local function saveProgress(player)
+	if not okStore or not loaded[player] then return end
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then return end
+	local got = {}
+	for attr, value in pairs(player:GetAttributes()) do
+		local name = attr:match("^Coin_(.+)$")
+		if name and value then table.insert(got, name) end
+	end
+	local data = { Tower = stats.Tower.Value, Coins = got }
+	pcall(function() progressStore:SetAsync("p_" .. player.UserId, data) end)
+end
+
 -- Players -----------------------------------------------------------------
 local function setupPlayer(player)
 	if player:FindFirstChild("leaderstats") then return end
@@ -216,8 +239,23 @@ local function setupPlayer(player)
 	title.Value = ""
 	title.Parent = stats
 
+	-- restore saved progress before the first spawn
+	local saved = loadProgress(player)
+	if saved then
+		tower.Value = math.clamp(tonumber(saved.Tower) or 1, 1, TOWERS + 1)
+		local n = 0
+		for _, name in ipairs(saved.Coins or {}) do
+			if type(name) == "string" then
+				player:SetAttribute("Coin_" .. name, true)
+				n += 1
+			end
+		end
+		coinCount.Value = n
+	end
+	loaded[player] = true
+
 	stats.Parent = player
-	player:SetAttribute("Level", 1)
+	player:SetAttribute("Level", firstLevel(tower.Value))
 	player:SetAttribute("StartTime", os.clock())
 	player:SetAttribute("TotalCoins", TOTAL_COINS)
 
@@ -251,6 +289,7 @@ local function setupPlayer(player)
 
 	tower.Changed:Connect(function(value)
 		showStory(player, value)
+		task.spawn(saveProgress, player)
 	end)
 
 	-- First-minute onboarding, one line at a time, never blocking movement:
@@ -284,6 +323,16 @@ local function setupPlayer(player)
 end
 
 Players.PlayerAdded:Connect(setupPlayer)
+Players.PlayerRemoving:Connect(function(player)
+	saveProgress(player)
+	loaded[player] = nil
+end)
+game:BindToClose(function() -- server restart / shutdown: save everyone
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(saveProgress, player)
+	end
+	task.wait(3)
+end)
 for _, player in ipairs(Players:GetPlayers()) do
 	task.spawn(setupPlayer, player)
 end
