@@ -231,11 +231,40 @@ local function setup(player)
 			sendToCP(player)
 		end
 	end)
-	player:GetAttributeChangedSignal("ChipThief"):Connect(function()
-		if player:GetAttribute("ChipThief") and player:GetAttribute("Floor") ~= 2 then
-			task.wait(6) -- let the Floor 1 win screen play
-			if player.Parent then enterFloor2(player) end
+	-- Beating Floor 1 opens the Lift: either the boss win screen appearing (GiantMouth adds a
+	-- "WinScreen" GUI when you jump into the mouth) or touching the prototype chip (ChipThief).
+	local leaving = false
+	local function floor1Cleared()
+		if leaving or player:GetAttribute("Floor") == 2 then return end
+		leaving = true
+		player:SetAttribute("F2Unlocked", true)
+		task.spawn(save, player)
+		local gui = player:FindFirstChildOfClass("PlayerGui")
+		if gui then
+			local s = Instance.new("ScreenGui")
+			s.Name, s.ResetOnSpawn = "LiftNotice", false
+			local l = Instance.new("TextLabel")
+			l.Size, l.Position = UDim2.new(0.6, 0, 0.07, 0), UDim2.new(0.2, 0, 0.82, 0)
+			l.BackgroundColor3, l.BackgroundTransparency, l.TextColor3 = Color3.new(0, 0, 0), 0.3, TEAL
+			l.Font, l.TextScaled = Enum.Font.GothamBold, true
+			l.Text = "Floor 2 unlocked! The Lift is taking you up..."
+			l.Parent = s
+			s.Parent = gui
+			task.delay(8, function() s:Destroy() end)
 		end
+		task.wait(6) -- let the Floor 1 win screen play
+		leaving = false
+		if player.Parent then enterFloor2(player) end
+	end
+	player:GetAttributeChangedSignal("ChipThief"):Connect(function()
+		if player:GetAttribute("ChipThief") then floor1Cleared() end
+	end)
+	task.spawn(function()
+		local gui = player:WaitForChild("PlayerGui", 20)
+		if not gui then return end
+		gui.ChildAdded:Connect(function(c)
+			if c.Name == "WinScreen" then floor1Cleared() end
+		end)
 	end)
 	for _, a in ipairs({ "F2Level", "F2Coins", "Floor" }) do
 		player:GetAttributeChangedSignal(a):Connect(function() hud(player) end)
@@ -265,6 +294,23 @@ end
 Players.PlayerAdded:Connect(function(player)
 	player.Chatted:Connect(function(msg)
 		if msg == "/floor2" and trusted(player) then enterFloor2(player) end
+	end)
+end)
+
+-- Lift portal beside the Floor 1 boss arena pad: takes anyone who has unlocked Floor 2 (or the
+-- owner) back up to Floor 2.
+task.spawn(function()
+	local cps = Workspace:WaitForChild("Checkpoints", 20)
+	local arena = cps and cps:WaitForChild("4", 20)
+	if not arena or Workspace:FindFirstChild("LiftPortal") then return end
+	local portal = part({ Name = "LiftPortal", Size = Vector3.new(6, 0.6, 6),
+		CFrame = arena.CFrame * CFrame.new(-arena.Size.X / 2 + 3.5, arena.Size.Y / 2 + 0.3, arena.Size.Z / 2 - 3.5),
+		Color = TEAL, Material = Enum.Material.Neon, CanCollide = false, Parent = Workspace })
+	sign(portal, "Lift to Floor 2 (after you beat Floor 1)", TEAL, UDim2.fromOffset(260, 40))
+	portal.Touched:Connect(function(hit)
+		local c = hit and hit.Parent
+		local p = c and Players:GetPlayerFromCharacter(c)
+		if p and p:GetAttribute("Floor") ~= 2 and (p:GetAttribute("F2Unlocked") or trusted(p)) then enterFloor2(p) end
 	end)
 end)
 
