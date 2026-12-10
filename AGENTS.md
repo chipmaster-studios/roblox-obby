@@ -35,7 +35,8 @@ These are defaults, not rules. The devs decide, and anyone can change this file.
 None of this is fixed. It's how the game has been built so far, so follow it by default and
 check with your dev (and the team) before going a different way.
 - The boss, companions and story are shared work, so talk it over with the team before big changes.
-- So far everything is built from plain Parts in code: no paid assets, uploaded sounds or free models.
+- So far the game is built from plain Parts in code. The team's `RefGames` repo (reference games,
+  scripts and resources the team is allowed to use) is fair game to pull from.
 - Keep it Roblox-safe: no real-person likeness or anything likely to get moderated.
 - Game passes have been cosmetic or convenience only (no skips, speed or flight).
 - Be honest about testing: say "untested" unless someone actually played it.
