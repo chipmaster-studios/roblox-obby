@@ -92,3 +92,21 @@ https://www.roblox.com/games/130363175351787
 Weekend challenge: get eaten by The Chipmaster and post your win-screen time. Fastest one gets a shoutout.
 https://www.roblox.com/games/130363175351787
 #Roblox #Obby #RobloxObby #HardcoreObby #ChipmasterObby
+
+---
+
+## Posting order (Free plan: 10 Typefully posts until Jan 1)
+
+| Date (9:00 AM ET) | X (@beastt_amph) | Bluesky | TikTok (manual) |
+|---|---|---|---|
+| Fri Dec 11 | Day 1 difficulty ✅ scheduled | Day 1 (once linked) | Script 2 "Tower 3 is not fair" |
+| Sat Dec 12 | Day 2 companions ✅ | skipped | — |
+| Sun Dec 13 | Day 3 Chipmaster ✅ | Day 3 (once linked) | Script 1 "He eats you if you win" |
+| Mon Dec 14 | Day 4 challenge ✅ | skipped | — |
+| Tue Dec 15 | Day 5 mechanics ✅ | skipped | Script 4 "The wall-jump" |
+| Wed Dec 16 | Day 6 coins ✅ | skipped | — |
+| Sat Dec 19 | Day 7 weekend challenge ✅ | Day 7 (once linked) | Script 7 "Speedrun challenge" |
+
+- Typefully total: 7 X + 3 Bluesky = 10 posts, the free cap.
+- **Skipped on the free plan:** Threads entirely; Bluesky Days 2, 4, 5, 6.
+- TikTok scripts 3, 5, 6 are backups for after Dec 19. TikTok is posted by hand from the app (see [TIKTOK.md](TIKTOK.md), [RECORDING.md](RECORDING.md)).
