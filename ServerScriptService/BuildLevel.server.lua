@@ -227,6 +227,24 @@ if not Workspace:FindFirstChild("PrototypeChip") and Levels.Boss then
 	beacon.Parent = chip
 end
 
+-- Spawn players right on the Tower 1 pad, so even if the start teleport is lost they
+-- never appear on the ground under the tower.
+local pad1 = checkpoints:FindFirstChild("1")
+if pad1 then
+	for _, d in ipairs(Workspace:GetDescendants()) do
+		if d:IsA("SpawnLocation") then
+			d.Anchored = true
+			d.Size = Vector3.new(6, 1, 6)
+			d.CFrame = pad1.CFrame + Vector3.new(0, pad1.Size.Y / 2 + 0.5, 0)
+			d.Transparency = 1
+			d.CanCollide = false
+			d.Neutral = true
+			local decal = d:FindFirstChildOfClass("Decal")
+			if decal then decal:Destroy() end
+		end
+	end
+end
+
 -- Conveyors flip direction every 3 seconds (colour shifts so players can read it)
 if #conveyors > 0 then
 	task.spawn(function()

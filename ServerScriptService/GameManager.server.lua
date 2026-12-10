@@ -179,8 +179,18 @@ local function sendToCheckpoint(player)
 	local tower = stats.Tower.Value
 	local cp = checkpoints:FindFirstChild(tostring(tower))
 	if cp then
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.CFrame = cp.CFrame + Vector3.new(0, 4, 0)
+		-- On live servers the client owns its character and can overwrite one server move,
+		-- so place the whole model and repeat until it sticks.
+		local target = cp.CFrame + Vector3.new(0, 4, 0)
+		task.spawn(function()
+			for _ = 1, 5 do
+				if not root.Parent then return end
+				root.AssemblyLinearVelocity = Vector3.zero
+				character:PivotTo(target)
+				task.wait(0.3)
+				if (root.Position - target.Position).Magnitude < 8 then return end
+			end
+		end)
 	end
 	player:SetAttribute("Level", firstLevel(tower))
 end
