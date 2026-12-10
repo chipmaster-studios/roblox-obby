@@ -1,0 +1,133 @@
+-- GiantMouth (Script) -> put in ServerScriptService
+-- Builds THE CHIPMASTER at the end of the course: a giant tech boss in a black leather jacket,
+-- holding a glowing graphics card, with a chomping jaw. Jump into his mouth to win.
+--
+-- Setup: put one Anchored Part named "ChipmasterSpot" in Workspace where he should stand.
+-- His face points the way the Part's FRONT faces (use the Move tool and check the front arrow),
+-- so turn that side toward the course.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local spot = Workspace:WaitForChild("ChipmasterSpot")
+spot.Transparency = 1
+spot.CanCollide = false
+local base = spot.CFrame
+
+local SKIN = Color3.fromRGB(234, 192, 150)
+local LEATHER = Color3.fromRGB(20, 20, 22)
+
+local model = Instance.new("Model")
+model.Name = "Chipmaster"
+
+local function part(name, size, offset, color, props)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = base * offset
+	p.Color = color
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in pairs(props or {}) do
+		p[k] = v
+	end
+	p.Parent = model
+	return p
+end
+
+-- Body: leather jacket shoulders plus a shirt collar
+part("Jacket", Vector3.new(70, 12, 36), CFrame.new(0, 6, 0), LEATHER, { Material = Enum.Material.SmoothPlastic, Reflectance = 0.15 })
+part("Collar", Vector3.new(16, 12.2, 2), CFrame.new(0, 6, -17.6), Color3.fromRGB(40, 40, 40))
+
+-- Head, built as a box with a big open mouth in the front
+local jaw = part("Jaw", Vector3.new(40, 8, 40), CFrame.new(0, 16, 0), SKIN)
+part("MouthBack", Vector3.new(40, 12, 4), CFrame.new(0, 26, 18), Color3.fromRGB(120, 20, 30))
+part("CheekL", Vector3.new(4, 12, 40), CFrame.new(-18, 26, 0), SKIN)
+part("CheekR", Vector3.new(4, 12, 40), CFrame.new(18, 26, 0), SKIN)
+part("Tongue", Vector3.new(24, 1, 26), CFrame.new(0, 20.5, 4), Color3.fromRGB(200, 70, 90))
+part("TopHead", Vector3.new(40, 20, 40), CFrame.new(0, 42, 0), SKIN)
+part("TeethTop", Vector3.new(32, 3, 2), CFrame.new(0, 30.5, -19), Color3.new(1, 1, 1))
+
+-- Face: black glasses, slicked-back hair
+part("Glasses", Vector3.new(32, 6, 1), CFrame.new(0, 44, -20.5), Color3.new(0, 0, 0), { Reflectance = 0.4 })
+part("Hair", Vector3.new(42, 5, 42), CFrame.new(0, 54, 1), Color3.fromRGB(30, 30, 30))
+part("HairFront", Vector3.new(42, 4, 6), CFrame.new(0, 51, -19), Color3.fromRGB(30, 30, 30))
+
+-- Glowing graphics card held up beside him
+part("Arm", Vector3.new(8, 20, 8), CFrame.new(40, 16, -6), LEATHER)
+local gpu = part("GPU", Vector3.new(20, 5, 10), CFrame.new(40, 29, -6), Color3.fromRGB(60, 60, 60))
+part("GPUGlow", Vector3.new(20.2, 1, 10.2), CFrame.new(40, 29, -6), Color3.fromRGB(118, 255, 3), { Material = Enum.Material.Neon })
+local light = Instance.new("PointLight")
+light.Color = Color3.fromRGB(118, 255, 3)
+light.Range = 30
+light.Brightness = 3
+light.Parent = gpu
+
+-- Invisible win zone inside the mouth
+local trigger = part("MouthTrigger", Vector3.new(30, 9, 30), CFrame.new(0, 25, 0), Color3.new(1, 1, 1), {
+	Transparency = 1,
+	CanCollide = false,
+})
+
+-- Name sign
+local sign = Instance.new("BillboardGui")
+sign.Size = UDim2.fromOffset(400, 80)
+sign.StudsOffsetWorldSpace = Vector3.new(0, 64, 0)
+sign.AlwaysOnTop = false
+sign.Adornee = jaw
+local label = Instance.new("TextLabel")
+label.Size = UDim2.fromScale(1, 1)
+label.BackgroundTransparency = 1
+label.Text = "THE CHIPMASTER"
+label.TextColor3 = Color3.fromRGB(118, 255, 3)
+label.TextStrokeTransparency = 0
+label.Font = Enum.Font.GothamBlack
+label.TextScaled = true
+label.Parent = sign
+sign.Parent = jaw
+
+model.PrimaryPart = jaw
+model.Parent = Workspace
+
+-- Jaw chomp: snaps up, then slowly opens. Players have about 3 seconds to jump in.
+local open = jaw.CFrame
+local shut = open * CFrame.new(0, 7, 0)
+task.spawn(function()
+	while true do
+		TweenService:Create(jaw, TweenInfo.new(0.3, Enum.EasingStyle.Back), { CFrame = shut }):Play()
+		task.wait(0.8)
+		TweenService:Create(jaw, TweenInfo.new(1), { CFrame = open }):Play()
+		task.wait(3)
+	end
+end)
+
+-- GPU slowly pulses
+task.spawn(function()
+	while true do
+		TweenService:Create(light, TweenInfo.new(1), { Brightness = 6 }):Play()
+		task.wait(1)
+		TweenService:Create(light, TweenInfo.new(1), { Brightness = 1 }):Play()
+		task.wait(1)
+	end
+end)
+
+-- Winning
+local winners = {}
+trigger.Touched:Connect(function(hit)
+	local player = Players:GetPlayerFromCharacter(hit.Parent)
+	if not player or winners[player] then return end
+	winners[player] = true
+
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		stats.Coins.Value += 100
+	end
+
+	local msg = Instance.new("Message")
+	msg.Text = player.DisplayName .. " got eaten by THE CHIPMASTER with their whole squad! (+100 coins)"
+	msg.Parent = Workspace
+	task.delay(4, function() msg:Destroy() end)
+	task.delay(5, function() winners[player] = nil end)
+end)
