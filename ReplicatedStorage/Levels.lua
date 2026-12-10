@@ -32,7 +32,7 @@ local LEVEL_COUNT, PER_TOWER = 18, 6
 local LENGTH_SCALING = true -- Q2
 local DIFFICULTY_SCALING = true -- Q3
 local TEACHING = true -- Q4
-local CHECKPOINT_SCALING = false -- Q5
+local CHECKPOINT_SCALING = true -- Q5
 
 ---------------------------------------------------------------------------
 -- Q1. Technique ladder: level N introduces TECHNIQUES[N].

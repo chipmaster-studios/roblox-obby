@@ -354,7 +354,8 @@ if #checkpoints:GetChildren() == 0 then
 	for t, pos in ipairs(Levels.TowerPads) do
 		local color = Levels[(t - 1) * Levels.LevelsPerTower + 1].Theme
 		local pad = part({ Name = tostring(t), Size = Vector3.new(14, 1, 14), Position = pos, Color = color,
-			Material = Enum.Material.Neon, Parent = checkpoints, Attributes = { Level = (t - 1) * Levels.LevelsPerTower + 1 } })
+			Material = Enum.Material.Neon, Parent = checkpoints,
+			Attributes = { Level = (t - 1) * Levels.LevelsPerTower + 1, CP = Levels.TowerPadCP and Levels.TowerPadCP[t] } })
 		addLight(pad, color, 24)
 	end
 
@@ -394,6 +395,14 @@ if #checkpoints:GetChildren() == 0 then
 				p.Material, p.Color = Enum.Material.Metal, dim(theme)
 				makeLaser(p, plat, tn.Laser, g, plat.Safe or false, course, tn.LaserPause)
 			end
+			-- level checkpoint (start / middle / thirds): green stripe across the platform
+			if plat.CP then
+				p:SetAttribute("CP", plat.CP)
+				local across = (plat.Dir.Z ~= 0) and plat.Size.X or plat.Size.Z
+				part({ Name = name .. "_CPStripe", Size = (plat.Dir.Z ~= 0) and Vector3.new(across, 0.2, 1.2) or Vector3.new(1.2, 0.2, across),
+					Position = Vector3.new(plat.Pos.X, plat.Top + 0.1, plat.Pos.Z), Color = Color3.fromRGB(118, 255, 3),
+					Material = Enum.Material.Neon, CanCollide = false, Parent = course })
+			end
 			-- safe introduction: a catch floor under (and before) every intro step
 			if plat.Safe and kind ~= "wall" and kind ~= "truss" then
 				makeNet(plat, (kind == "slide") and tn.SlideAmp or 0, theme, course, g)
@@ -424,7 +433,8 @@ if #checkpoints:GetChildren() == 0 then
 	-- Boss arena: dark with green neon accents
 	local boss = Levels.Boss
 	local arena = part({ Name = "4", Size = boss.StartSize, Position = boss.StartPos, Color = boss.Color,
-		Material = Enum.Material.Metal, Parent = checkpoints, Attributes = { Level = 19 } })
+		Material = Enum.Material.Metal, Parent = checkpoints,
+		Attributes = { Level = 19, CP = Levels.TowerPadCP and Levels.TowerPadCP[4] } })
 	for _, side in ipairs({ -1, 1 }) do -- green edge strips
 		local strip = part({ Name = "ArenaStrip", Size = Vector3.new(boss.StartSize.X, 0.3, 0.6),
 			Position = boss.StartPos + Vector3.new(0, 0.65, side * (boss.StartSize.Z / 2 - 0.3)),

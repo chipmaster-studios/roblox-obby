@@ -182,17 +182,32 @@ local function getStats(player)
 	return player and player:FindFirstChild("leaderstats")
 end
 
+-- Checkpoints (Levels.Checkpoints, in course order): section pads, every level start, plus
+-- a midpoint (levels 6-11) or thirds (levels 12-18). Player attribute "CP" = index reached.
+local CPS = Levels.Checkpoints or {}
+local function cpOf(player)
+	return player:GetAttribute("CP") or 1
+end
+local function deathYFor(player)
+	local info = CPS[cpOf(player)]
+	if info and info.Tower <= TOWERS then
+		return info.Pos.Y - 12 -- the course only climbs after a checkpoint
+	end
+	return deathY(player:GetAttribute("Level") or 1)
+end
+
 local function sendToCheckpoint(player)
 	local stats = getStats(player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not stats or not root then return end
 	local tower = stats.Tower.Value
+	local info = CPS[cpOf(player)]
 	local cp = checkpoints:FindFirstChild(tostring(tower))
-	if cp then
+	if info or cp then
 		-- On live servers the client owns its character and can overwrite one server move,
 		-- so place the whole model and repeat until it sticks.
-		local target = cp.CFrame + Vector3.new(0, 4, 0)
+		local target = info and CFrame.new(info.Pos + Vector3.new(0, 4, 0)) or (cp.CFrame + Vector3.new(0, 4, 0))
 		task.spawn(function()
 			for _ = 1, 5 do
 				if not root.Parent then return end
@@ -203,7 +218,7 @@ local function sendToCheckpoint(player)
 			end
 		end)
 	end
-	player:SetAttribute("Level", firstLevel(tower))
+	player:SetAttribute("Level", info and info.Level or firstLevel(tower))
 end
 
 -- Saved progress: section reached + coins collected, so rejoining or a server restart
@@ -225,7 +240,7 @@ local function saveProgress(player)
 		local name = attr:match("^Coin_(.+)$")
 		if name and value then table.insert(got, name) end
 	end
-	local data = { Tower = stats.Tower.Value, Coins = got }
+	local data = { Tower = stats.Tower.Value, CP = cpOf(player), Coins = got }
 	pcall(function() progressStore:SetAsync("p_" .. player.UserId, data) end)
 end
 
@@ -254,6 +269,10 @@ local function setupPlayer(player)
 	local saved = loadProgress(player)
 	if saved then
 		tower.Value = math.clamp(tonumber(saved.Tower) or 1, 1, TOWERS + 1)
+		local padCP = Levels.TowerPadCP and Levels.TowerPadCP[tower.Value] or 1
+		local cp = math.clamp(tonumber(saved.CP) or padCP, 1, math.max(#CPS, 1))
+		if CPS[cp] then tower.Value = CPS[cp].Tower end
+		player:SetAttribute("CP", cp)
 		local n = 0
 		for _, name in ipairs(saved.Coins or {}) do
 			if type(name) == "string" then
@@ -264,9 +283,11 @@ local function setupPlayer(player)
 		coinCount.Value = n
 	end
 	loaded[player] = true
+	if not player:GetAttribute("CP") then player:SetAttribute("CP", 1) end
 
 	stats.Parent = player
-	player:SetAttribute("Level", firstLevel(tower.Value))
+	local startInfo = CPS[cpOf(player)]
+	player:SetAttribute("Level", startInfo and startInfo.Level or firstLevel(tower.Value))
 	player:SetAttribute("StartTime", os.clock())
 	player:SetAttribute("TotalCoins", TOTAL_COINS)
 
@@ -401,7 +422,30 @@ end
 -- Tower checkpoints: reaching tower N+1's start pad moves you up ----------
 Players.RespawnTime = 1.5 -- back in the game in under 2 seconds
 
-forEachPart(checkpoints, function(cp)
+-- Fly testers (owner, owner's friends, listed names) may skip ahead; everyone else must take
+-- checkpoints in order. Cached so the friends check runs once per player.
+local trustedCache = {}
+local FLY_NAMES = { jolpu90 = true }
+local function trusted(player)
+	if trustedCache[player] == nil then
+		local ok = FLY_NAMES[string.lower(player.Name)] or false
+		if not ok and game.CreatorType == Enum.CreatorType.User then
+			if player.UserId == game.CreatorId then
+				ok = true
+			else
+				local fine, isFriend = pcall(function() return player:IsFriendsWith(game.CreatorId) end)
+				ok = fine and isFriend or false
+			end
+		end
+		trustedCache[player] = ok
+	end
+	return trustedCache[player]
+end
+Players.PlayerRemoving:Connect(function(player) trustedCache[player] = nil end)
+
+local function hookCheckpoint(cp)
+	local index = cp:GetAttribute("CP")
+	if not index then return end
 	addSound(cp, "CheckpointSound", "rbxasset://sounds/button.wav")
 	local burst = Instance.new("ParticleEmitter")
 	burst.Name = "CheckpointBurst"
@@ -417,19 +461,28 @@ forEachPart(checkpoints, function(cp)
 		local player = getPlayer(hit)
 		local stats = getStats(player)
 		if not stats then return end
-		local number = tonumber(cp.Name)
-		-- server-side: only the next checkpoint in sequence, and only if the character is
-		-- actually standing near it (stops remote/exploit touches from skipping ahead)
+		local current = cpOf(player)
+		if index <= current then return end
+		-- server-side validation: next in sequence only, and standing on/near it
+		if index ~= current + 1 and not trusted(player) then return end
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local near = root and (root.Position - cp.Position).Magnitude <= math.max(cp.Size.X, cp.Size.Z) / 2 + 10
-		if number and near and number == stats.Tower.Value + 1 then -- only advance one tower at a time
-			stats.Tower.Value = number
-			player:SetAttribute("Level", firstLevel(number))
-			cp.CheckpointSound:Play()
-			cp.CheckpointBurst:Emit(50)
+		if not near then return end
+		player:SetAttribute("CP", index)
+		local info = CPS[index]
+		if info then
+			if info.Tower ~= stats.Tower.Value then
+				stats.Tower.Value = info.Tower -- leaderboard ticks up at each section
+			end
+			player:SetAttribute("Level", info.Level)
 		end
+		cp.CheckpointSound:Play()
+		cp.CheckpointBurst:Emit(50)
+		task.spawn(saveProgress, player)
 	end)
-end)
+end
+forEachPart(checkpoints, hookCheckpoint)
+forEachPart(course, hookCheckpoint)
 
 -- Standing on a platform of a later level in your tower updates your Level (HUD + DeathY)
 forEachPart(course, function(p)
@@ -510,8 +563,7 @@ task.spawn(function()
 		for _, player in ipairs(Players:GetPlayers()) do
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
-			local level = player:GetAttribute("Level")
-			if root and level and root.Position.Y < deathY(level) then
+			if root and root.Position.Y < deathYFor(player) then
 				sendToCheckpoint(player)
 			end
 		end
