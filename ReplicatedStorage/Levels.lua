@@ -91,8 +91,9 @@ local DESIGN = {
 -- Boss precision run: 3 narrow beams, 2 rotating platforms, 1 disappearing platform. No checkpoints.
 -- kinds: "beam" narrow beam, "rot" rotating platform, "tile" disappearing platform (touching it opens the jaw)
 local BOSS_STEPS = {
-	{ 8, 2, 0, 1, 18, "beam" }, { 8, 2, 3, 1, 18, "beam" }, { 9, 2, -3, 2, 18, "rot" },
-	{ 9, 1, 0, 2, 18, "rot" }, { 9, 2, 0, 1, 18, "beam" }, { 9, 2, 0, 3, 3, "tile" },
+	-- widths +1 stud for touch thumbsticks
+	{ 8, 2, 0, 2, 18, "beam" }, { 8, 2, 3, 2, 18, "beam" }, { 9, 2, -3, 3, 18, "rot" },
+	{ 9, 1, 0, 3, 18, "rot" }, { 9, 2, 0, 2, 18, "beam" }, { 9, 2, 0, 4, 4, "tile" },
 }
 local BOSS_PARAMS = { RotSpeed = 110 }
 
