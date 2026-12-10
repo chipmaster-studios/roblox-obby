@@ -341,6 +341,15 @@ local function missingModules(level)
 	return missing
 end
 
+-- Spacing report (rules applied in Levels.lua layout): one line per level, warnings separately
+for g, r in ipairs(Levels.SpacingReport or {}) do
+	local shifts = {}
+	for _, s in ipairs(r.Shifts) do table.insert(shifts, ("#%d %d->%d"):format(s[1], s[2], s[3])) end
+	print(("[Spacing] L%d n=%d gaps %d-%d sameHeight=%d len=%d shifts: %s"):format(g, r.Obstacles,
+		r.MinGap == math.huge and 0 or r.MinGap, r.MaxGap, r.SameHeight, r.Length, table.concat(shifts, " ")))
+	for _, w in ipairs(r.Warnings) do warn(("[Spacing] Level %d: %s"):format(g, w)) end
+end
+
 -- Course --------------------------------------------------------------------
 if #checkpoints:GetChildren() == 0 then
 	local course = ensureFolder(Workspace, "Course")

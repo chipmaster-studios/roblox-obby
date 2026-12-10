@@ -334,6 +334,7 @@ end
 towerPadCP[1] = addCheckpoint(Vector3.new(0, start.Top, 0), 1, 1)
 
 local missing = {}
+local SpacingReport = {}
 for g, def in ipairs(DEFS) do
 	local tower = def.Tower
 	local levelIndex = (g - 1) % PER_TOWER + 1
@@ -381,6 +382,33 @@ for g, def in ipairs(DEFS) do
 	local cpAfter = {}
 	for _, i in ipairs(def.CheckpointPositions or {}) do cpAfter[i] = true end
 
+	-- Spacing rules between consecutive obstacles (gap = exit edge of one to start edge of the next):
+	--   minimum 3 studs (levels 1-3), 4 (4-9), 5 (10-18); maximum = jump limit for the rise.
+	--   Levels 1-6: each next obstacle starts 1 stud higher, so every gap reads as a jump.
+	--   If the minimum would push a level past 300 studs (and it fit before), that level keeps
+	--   its original gaps and the report notes it.
+	local MIN_GAP = (g <= 3) and 3 or (g <= 9) and 4 or 5
+	local STEP_UP = (g <= 6) and 1 or 0
+	local function lengthWith(useMin)
+		local total = 10
+		for _, ob in ipairs(def.Obstacles) do
+			local e = Lib[ob.Name]
+			if e then
+				local want = math.min((ob.Params or {}).Gap or 4, maxGap(0))
+				total += (useMin and math.clamp(want, MIN_GAP, maxGap(STEP_UP)) or want) + e.Footprint(ob.Params or {}).Length
+			end
+		end
+		return total + 13 * #(def.CheckpointPositions or {})
+	end
+	local report = { Obstacles = #def.Obstacles, MinGap = math.huge, MaxGap = 0, SameHeight = 0, Warnings = {}, Shifts = {} }
+	local applyMin = true
+	if lengthWith(true) > 300 and lengthWith(false) <= 300 then
+		applyMin = false
+		table.insert(report.Warnings, ("min gap would exceed 300 studs (%d): original gaps kept"):format(lengthWith(true)))
+	end
+	report.Length = lengthWith(applyMin)
+	SpacingReport[g] = report
+
 	for i, ob in ipairs(def.Obstacles) do
 		local entry = Lib[ob.Name]
 		if not entry then
@@ -395,8 +423,16 @@ for g, def in ipairs(DEFS) do
 		params.SafeReturn = startCF
 		params.Color = floorColor
 		params.Level = g
-		local gap = math.min(params.Gap or 4, maxGap(0))
-		local origin = farPoint + F * gap
+		local before = math.min(params.Gap or 4, maxGap(0))
+		local gap = applyMin and math.clamp(before, MIN_GAP, maxGap(STEP_UP)) or before
+		if gap - before > 3 then
+			table.insert(report.Warnings, ("obstacle %d shifted %d studs"):format(i, gap - before))
+		end
+		if gap ~= before then table.insert(report.Shifts, { i, before, gap }) end
+		report.MinGap, report.MaxGap = math.min(report.MinGap, gap), math.max(report.MaxGap, gap)
+		if STEP_UP == 0 then report.SameHeight += 1 end
+		local origin = farPoint + F * gap + Vector3.new(0, STEP_UP, 0)
+		top += STEP_UP
 		params.Origin = originAt(origin)
 		local fp = entry.Footprint(params)
 		lowPoint(top + (fp.MinRise or 0))
@@ -460,6 +496,7 @@ Levels.LevelsPerTower = PER_TOWER
 Levels.Checkpoints = checkpointList
 Levels.TowerPadCP = towerPadCP
 Levels.Definitions = DEFS
+Levels.SpacingReport = SpacingReport
 local total = 0
 for _, level in ipairs(Levels) do
 	total += #level.CoinPositions
