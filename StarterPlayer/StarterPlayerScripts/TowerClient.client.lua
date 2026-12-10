@@ -87,6 +87,71 @@ if courseFolder then
 	end)
 end
 
+-- 1c. Creator-only fly mode (testing aid). Only the game's owner gets it.
+-- F key, ButtonY on controller, or the on-screen Fly button. Fly where the camera points;
+-- hold jump to rise.
+if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+	local RunService = game:GetService("RunService")
+	local flying, lv, att, conn = false, nil, nil, nil
+	local SPEED = 60
+	local button
+	local function setFly(on)
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if on and (not root or not humanoid) then return end
+		flying = on
+		if button then button.Text = on and "Fly: ON" or "Fly" end
+		if conn then conn:Disconnect() conn = nil end
+		if lv then lv:Destroy() lv = nil end
+		if att then att:Destroy() att = nil end
+		if not on then return end
+		att = Instance.new("Attachment")
+		att.Parent = root
+		lv = Instance.new("LinearVelocity")
+		lv.Attachment0 = att
+		lv.MaxForce = math.huge
+		lv.RelativeTo = Enum.ActuatorRelativeTo.World
+		lv.VectorVelocity = Vector3.zero
+		lv.Parent = root
+		conn = RunService.RenderStepped:Connect(function()
+			if not root.Parent then setFly(false) return end
+			local move = humanoid.MoveDirection
+			local look = Workspace.CurrentCamera.CFrame.LookVector
+			local v = move * SPEED + Vector3.new(0, look.Y * SPEED * move.Magnitude, 0)
+			if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA) or humanoid.Jump then
+				v += Vector3.new(0, SPEED * 0.6, 0)
+			end
+			lv.VectorVelocity = v
+		end)
+	end
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonY then
+			setFly(not flying)
+		end
+	end)
+	player.CharacterAdded:Connect(function() setFly(false) end)
+	task.spawn(function()
+		local gui = player:WaitForChild("PlayerGui")
+		local screen = Instance.new("ScreenGui")
+		screen.Name = "CreatorFly"
+		screen.ResetOnSpawn = false
+		button = Instance.new("TextButton")
+		button.Size = UDim2.new(0, 90, 0, 40)
+		button.Position = UDim2.new(1, -100, 0.5, 0)
+		button.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+		button.BackgroundTransparency = 0.3
+		button.TextColor3 = Color3.fromRGB(118, 255, 3)
+		button.Font = Enum.Font.GothamBold
+		button.TextScaled = true
+		button.Text = "Fly"
+		button.Parent = screen
+		button.Activated:Connect(function() setFly(not flying) end)
+		screen.Parent = gui
+	end)
+end
+
 -- 2. Hide collected coins ---------------------------------------------------
 local coins = Workspace:WaitForChild("Coins", 15)
 local function hideCoin(name)
