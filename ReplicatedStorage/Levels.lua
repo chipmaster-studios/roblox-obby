@@ -35,6 +35,7 @@ local DEFS = {
 		Obstacles = {
 			{ Name = "conveyor", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
 			{ Name = "ladder", Params = { Width = 10, Timing = 1.5, Gap = 3 } },
+			{ Name = "wall_jump", Params = { Width = 10, Timing = 1.5, Gap = 3, WallLength = 4, WallOffset = 0.75, WallSide = -1 } },
 			{ Name = "jump_pad", Params = { Width = 10, Timing = 1.5, Gap = 3 } }
 		},
 		CheckpointPositions = {  } },
