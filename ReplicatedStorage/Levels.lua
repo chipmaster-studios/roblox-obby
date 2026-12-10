@@ -53,9 +53,9 @@ local DESIGN = {
 	{ Tower = 1, Mechanic = "jump pad chain", Safe = true, Params = {}, Coins = { 1, { 2, 0, 8 }, { 5, 3, 0 } }, Steps = {
 		{ 0, 1, 0, 10, 8, "s" }, { 0, 0, 0, 10, 6, "pad" }, { 0, 8, 0, 10, 8, "s" }, { 0, 0, 0, 10, 6, "pad" }, { 0, 8, 0, 10, 10, "s" } } },
 	{ Tower = 1, Mechanic = "jump pads over gaps", Params = { Conv = 10 }, Coins = { { 2, 0, 6 }, 4, { 5, 2, 0 } }, Steps = {
-		{ 4, 1, 0, 8, 8, "s" }, { 4, 0, 0, 6, 6, "pad" }, { 4, 6, 0, 6, 8, "s" }, { 5, 1, 0, 6, 16, "conv" }, { 5, 1, 0, 8, 8, "s" } } },
-	{ Tower = 1, Mechanic = "vanishing tiles into a pad", Params = { Phase = 0.5 }, Coins = { 2, { 4, 0, 7 }, { 5, 2, 0 } }, Steps = {
-		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 5, 5, "tile" }, { 5, 1, 0, 5, 5, "tile" }, { 5, 0, 0, 6, 6, "pad" }, { 4, 6, 0, 6, 6, "s" }, { 5, 1, 0, 8, 8, "s" } } },
+		{ 2, 1, 0, 10, 8, "s" }, { 2, 0, 0, 9, 7, "pad" }, { 2, 6, 0, 10, 8, "s" }, { 3, 1, 0, 9, 16, "conv" }, { 3, 1, 0, 10, 8, "s" } } },
+	{ Tower = 1, Mechanic = "vanishing tiles into a pad", Params = { Phase = 0.8 }, Coins = { 2, { 4, 0, 7 }, { 5, 2, 0 } }, Steps = {
+		{ 3, 1, 0, 9, 8, "s" }, { 3, 0, 0, 8, 8, "tile" }, { 3, 1, 0, 8, 8, "tile" }, { 3, 0, 0, 9, 7, "pad" }, { 3, 6, 0, 9, 8, "s" }, { 3, 1, 0, 10, 8, "s" } } },
 	{ Tower = 1, Mechanic = "HIGHLIGHT: conveyor -> pad -> conveyor -> pad", Params = { Conv = 12 }, Coins = { { 2, 2, 0 }, { 3, 0, 8 }, { 5, 0, 8 } }, Steps = {
 		{ 4, 1, 0, 8, 8, "s" }, { 4, 0, 0, 6, 20, "conv" }, { 3, 0, 0, 6, 6, "pad" }, { 3, 7, 0, 6, 16, "conv" }, { 3, 0, 0, 6, 6, "pad" }, { 3, 8, 0, 10, 10, "s" } } },
 
@@ -68,10 +68,10 @@ local DESIGN = {
 		{ 0, 1, 0, 10, 10, "s" }, { 0, 8, 0, 10, 8, "truss" }, { 2, 0, 0, 8, 8, "slide" }, { 2, 0, 0, 10, 10, "s" } } },
 	{ Tower = 2, Mechanic = "sliding platforms over gaps", Params = { Amp = 4, Time = 3 }, Coins = { 2, 4, { 5, 2, 0 } }, Steps = {
 		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 1, 0, 8, 8, "s" } } },
-	{ Tower = 2, Mechanic = "climb, beam, wall-jump, slide", Params = { Amp = 4, Time = 2.6 }, Coins = { 2, 4, 5 }, Steps = {
-		{ 5, 1, 0, 6, 6, "s" }, { 0, 10, 0, 6, 6, "truss" }, { 0, 0, 0, 1, 16, "beam" }, { 0, 9, 0, 8, 6, "wall" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 1, 0, 8, 8, "s" } } },
+	{ Tower = 2, Mechanic = "BREATHER: easy climb, wide beam, slow slide", Params = { Amp = 3, Time = 3.6 }, Coins = { 2, 4, 5 }, Steps = {
+		{ 3, 1, 0, 9, 8, "s" }, { 0, 8, 0, 9, 7, "truss" }, { 0, 0, 0, 3, 14, "beam" }, { 0, 7, 0, 9, 7, "wall" }, { 3, 0, 0, 8, 8, "slide" }, { 3, 1, 0, 10, 8, "s" } } },
 	{ Tower = 2, Mechanic = "HIGHLIGHT: slide -> spinner -> slide -> climb", Params = { Amp = 4, Time = 2.4, Rot = 60 }, Coins = { 2, 3, { 6, 2, 0 } }, Steps = {
-		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 0, 0, 3, 16, "rot" }, { 5, 0, 0, 5, 6, "slide" }, { 4, 1, 0, 6, 6, "s" }, { 0, 12, 0, 6, 6, "truss" }, { 0, 0, 0, 8, 8, "s" } } },
+		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 5, 6, "slide" }, { 5, 0, 0, 4, 16, "rot" }, { 5, 0, 0, 5, 6, "slide" }, { 4, 1, 0, 6, 6, "s" }, { 0, 12, 0, 6, 6, "truss" }, { 0, 0, 0, 8, 8, "s" } } },
 
 	-- TOWER 3: Overheating core (red, steam). New: sweeping lasers + falling platforms. Kept: tiles, spinners.
 	{ Tower = 3, Mechanic = "laser intro", Safe = true, Params = { Laser = 8 }, Coins = { { 2, 3, 0 }, 3, { 4, -3, 0 } }, Steps = {
@@ -82,8 +82,8 @@ local DESIGN = {
 		{ 0, 1, 0, 10, 10, "s" }, { 0, 0, 0, 10, 16, "laser" }, { 2, 0, 0, 8, 8, "fall" }, { 2, 0, 0, 8, 8, "fall" }, { 2, 0, 0, 10, 10, "s" } } },
 	{ Tower = 3, Mechanic = "falling platforms over gaps", Params = {}, Coins = { 2, { 3, 1, 0 }, 5 }, Steps = {
 		{ 6, 1, 0, 6, 6, "s" }, { 6, 0, 0, 4, 4, "fall" }, { 6, 1, 0, 4, 4, "fall" }, { 6, 0, 0, 4, 4, "fall" }, { 6, 1, 0, 4, 4, "fall" }, { 5, 1, 0, 6, 6, "s" } } },
-	{ Tower = 3, Mechanic = "tiles, laser, spinner", Params = { Phase = 0.6, Laser = 14, Rot = 100 }, Coins = { 2, { 4, 3, 0 }, 6 }, Steps = {
-		{ 6, 1, 0, 6, 6, "s" }, { 6, 0, 0, 4, 4, "tile" }, { 6, 1, 0, 4, 4, "tile" }, { 5, 0, 0, 8, 16, "laser" }, { 6, 0, 0, 2, 18, "rot" }, { 5, 1, 0, 6, 6, "s" } } },
+	{ Tower = 3, Mechanic = "BREATHER: wide tiles, slow laser, slow spinner", Params = { Phase = 0.9, Laser = 9, Rot = 50 }, Coins = { 2, { 4, 3, 0 }, 6 }, Steps = {
+		{ 3, 1, 0, 9, 8, "s" }, { 3, 0, 0, 8, 8, "tile" }, { 3, 1, 0, 8, 8, "tile" }, { 3, 0, 0, 10, 16, "laser" }, { 3, 0, 0, 4, 18, "rot" }, { 3, 1, 0, 9, 8, "s" } } },
 	{ Tower = 3, Mechanic = "HIGHLIGHT: laser -> falling -> laser -> falling", Params = { Laser = 16 }, Coins = { { 2, 3, 0 }, 4, 6 }, Steps = {
 		{ 5, 1, 0, 6, 6, "s" }, { 5, 0, 0, 8, 16, "laser" }, { 6, 0, 0, 4, 4, "fall" }, { 6, 1, 0, 4, 4, "fall" }, { 5, 0, 0, 8, 16, "laser" }, { 6, 0, 0, 4, 4, "fall" }, { 5, 1, 0, 8, 8, "s" } } },
 }
