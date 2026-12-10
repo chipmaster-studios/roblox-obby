@@ -29,7 +29,7 @@ local BOSS_NEON = Color3.fromRGB(118, 255, 3)
 local LEVEL_COUNT, PER_TOWER = 18, 6
 
 -- Subsection switches (each Q commit turns one on)
-local LENGTH_SCALING = false -- Q2
+local LENGTH_SCALING = true -- Q2
 local DIFFICULTY_SCALING = false -- Q3
 local TEACHING = false -- Q4
 local CHECKPOINT_SCALING = false -- Q5

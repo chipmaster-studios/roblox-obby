@@ -500,13 +500,22 @@ local function buildBackground()
 	local skyline = Instance.new("Folder")
 	skyline.Name = "Skyline"
 	skyline.Parent = Workspace
-	local center = Vector3.new(30, 0, 40)
+	-- ring sits outside the whole course (long levels spiral far out)
+	local minP, maxP = Vector3.new(math.huge, 0, math.huge), Vector3.new(-math.huge, 0, -math.huge)
+	for _, level in ipairs(Levels) do
+		for _, p in ipairs(level.PlatformPositions) do
+			minP = Vector3.new(math.min(minP.X, p.X), 0, math.min(minP.Z, p.Z))
+			maxP = Vector3.new(math.max(maxP.X, p.X), 0, math.max(maxP.Z, p.Z))
+		end
+	end
+	local center = (minP + maxP) / 2
+	local reach = math.max((maxP - minP).Magnitude / 2, 200)
 	local glows = { Color3.fromRGB(0, 140, 255), Color3.fromRGB(160, 60, 255), Color3.fromRGB(255, 40, 60), Color3.fromRGB(118, 255, 3) }
 	local rng = Random.new(7) -- fixed seed: same skyline every server
 	local COUNT = 28
 	for i = 1, COUNT do
 		local angle = (i / COUNT) * math.pi * 2 + rng:NextNumber(-0.08, 0.08)
-		local dist = rng:NextNumber(330, 420)
+		local dist = reach + rng:NextNumber(130, 220)
 		local w, d = rng:NextNumber(24, 50), rng:NextNumber(24, 50)
 		local h = rng:NextNumber(80, 260)
 		local pos = center + Vector3.new(math.cos(angle) * dist, h / 2, math.sin(angle) * dist)
