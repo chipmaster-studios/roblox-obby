@@ -1,37 +1,51 @@
 -- OwnerTools (LocalScript) -> StarterPlayerScripts
--- Two small buttons, shown only to the game's owner (and in Studio): step back or forward one
--- checkpoint. The server checks ownership again (GameManager / Floor2), so other players can't use it.
+-- Shared floor and level navigator. Server validates each request and performs the teleport.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local isOwner = RunService:IsStudio()
-	or (function()
-	if game.CreatorType == Enum.CreatorType.Group then
-		local ok, rank = pcall(function() return player:GetRankInGroup(game.CreatorId) end)
-		if ok and rank == 255 then return true end
-		local ok2, role = pcall(function() return player:GetRoleInGroup(game.CreatorId) end)
-		return ok2 and role == "Admin"
-	end
-	return player.UserId == game.CreatorId
-end)()
-if not isOwner then return end
+local navigate = ReplicatedStorage:WaitForChild("NavigateLevel", 30)
+if not navigate then return end
 
-local ev = ReplicatedStorage:WaitForChild("OwnerCheckpoint", 30)
-if not ev then return end
+local playerGui = player:WaitForChild("PlayerGui")
+local obbyUI = playerGui:WaitForChild("ObbyUI", 30)
+if not obbyUI then return end
 
-local gui = Instance.new("ScreenGui")
-gui.Name, gui.ResetOnSpawn = "OwnerTools", false
-local function button(text, x, step)
-	local b = Instance.new("TextButton")
-	b.Size, b.Position = UDim2.fromOffset(70, 34), UDim2.new(0, x, 1, -150)
-	b.BackgroundColor3, b.BackgroundTransparency, b.TextColor3 = Color3.new(0, 0, 0), 0.35, Color3.fromRGB(118, 255, 3)
-	b.Font, b.TextScaled, b.Text = Enum.Font.GothamBold, true, text
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0.25, 0)
-	b.Activated:Connect(function() ev:FireServer(step) end)
-	b.Parent = gui
+local towerLabel = obbyUI:WaitForChild("TowerLabel", 10)
+local levelLabel = obbyUI:WaitForChild("LevelLabel", 10)
+if not towerLabel or not levelLabel then return end
+
+-- Keep the existing floor / level text centered, with an arrow on each side.
+towerLabel.AnchorPoint = Vector2.new(0.5, 0)
+towerLabel.Position = UDim2.new(0.5, 0, 0.01, 0)
+towerLabel.Size = UDim2.new(0.3, 0, 0.06, 0)
+levelLabel.AnchorPoint = Vector2.new(0.5, 0)
+levelLabel.Position = UDim2.new(0.5, 0, 0.07, 0)
+levelLabel.Size = UDim2.new(0.24, 0, 0.035, 0)
+
+local function makeArrow(name, glyph, position, step)
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.Size = UDim2.fromOffset(42, 42)
+	button.Position = position
+	button.BackgroundColor3 = Color3.fromRGB(15, 20, 26)
+	button.BackgroundTransparency = 0.2
+	button.TextColor3 = Color3.fromRGB(118, 255, 3)
+	button.Font = Enum.Font.GothamBold
+	button.TextScaled = true
+	button.Text = glyph
+	button.AutoButtonColor = true
+	button.ZIndex = 20
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.25, 0)
+	corner.Parent = button
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(118, 255, 3)
+	stroke.Transparency = 0.55
+	stroke.Parent = button
+	button.Activated:Connect(function() navigate:FireServer(step) end)
+	button.Parent = obbyUI
 end
-button("◀ CP", 12, -1)
-button("CP ▶", 88, 1)
-gui.Parent = player:WaitForChild("PlayerGui")
+
+makeArrow("PreviousLevel", "◀", UDim2.new(0.35, -50, 0, 12), -1)
+makeArrow("NextLevel", "▶", UDim2.new(0.65, 8, 0, 12), 1)
