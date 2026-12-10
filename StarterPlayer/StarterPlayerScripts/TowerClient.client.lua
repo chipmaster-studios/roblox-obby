@@ -69,6 +69,47 @@ for attr, value in pairs(player:GetAttributes()) do
 	end
 end
 
+-- 5. Referral banner and neon companion skin ---------------------------------
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+task.spawn(function()
+	local bannerEvent = ReplicatedStorage:WaitForChild("ReferralBanner", 30)
+	if not bannerEvent then return end
+	bannerEvent.OnClientEvent:Connect(function(text)
+		local gui = player:WaitForChild("PlayerGui")
+		local screen = Instance.new("ScreenGui")
+		screen.Name = "ReferralBanner"
+		local l = Instance.new("TextLabel")
+		l.Size = UDim2.new(0.5, 0, 0.05, 0)
+		l.Position = UDim2.new(0.25, 0, 0.9, 0)
+		l.BackgroundColor3 = Color3.new(0, 0, 0)
+		l.BackgroundTransparency = 0.4
+		l.TextColor3 = Color3.fromRGB(118, 255, 3)
+		l.Font = Enum.Font.GothamBold
+		l.TextScaled = true
+		l.Text = text
+		l.Parent = screen
+		screen.Parent = gui
+		task.delay(7, function() screen:Destroy() end)
+	end)
+end)
+
+local NEON = Color3.fromRGB(0, 255, 200)
+local function applyNeonCompanions()
+	if not player:GetAttribute("NeonCompanion") then return end
+	for _, model in ipairs(Workspace:GetChildren()) do
+		if model:IsA("Model") and model.Name:match("^Companion_") then
+			for _, part in ipairs(model:GetDescendants()) do
+				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+					part.Material = Enum.Material.Neon -- client-only: only you see your skin
+					part.Color = part.Color:Lerp(NEON, 0.5)
+				end
+			end
+		end
+	end
+end
+player:GetAttributeChangedSignal("NeonCompanion"):Connect(applyNeonCompanions)
+task.delay(5, applyNeonCompanions) -- companions spawn a moment after join
+
 -- 3 + 4. Boss arena lighting and the gold reward -----------------------------
 local stats = player:WaitForChild("leaderstats", 30)
 if not stats then return end
