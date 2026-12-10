@@ -13,8 +13,32 @@ if not templates then
 	warn("[Companions] Missing ServerStorage folder 'Companions'. Companions disabled.")
 	return
 end
+-- No rigs added in Studio? Generate a default squad of 5 so companions work out of the box.
 if #templates:GetChildren() == 0 then
-	warn("[Companions] ServerStorage.Companions is empty. Add rigs named '1', '2', '3'... (see PRE-FLIGHT.md).")
+	local squadLooks = {
+		{ name = "Pixel",  skin = Color3.fromRGB(255, 204, 153), shirt = Color3.fromRGB(0, 170, 255),  pants = Color3.fromRGB(40, 40, 60) },
+		{ name = "Volt",   skin = Color3.fromRGB(160, 110, 80),  shirt = Color3.fromRGB(118, 255, 3),  pants = Color3.fromRGB(30, 30, 30) },
+		{ name = "Byte",   skin = Color3.fromRGB(234, 192, 150), shirt = Color3.fromRGB(255, 85, 170), pants = Color3.fromRGB(60, 40, 90) },
+		{ name = "Glitch", skin = Color3.fromRGB(120, 80, 60),   shirt = Color3.fromRGB(170, 85, 255), pants = Color3.fromRGB(20, 20, 40) },
+		{ name = "Cache",  skin = Color3.fromRGB(255, 220, 180), shirt = Color3.fromRGB(255, 170, 0),  pants = Color3.fromRGB(50, 50, 50) },
+	}
+	for i, look in ipairs(squadLooks) do
+		local desc = Instance.new("HumanoidDescription")
+		desc.HeadColor = look.skin
+		desc.LeftArmColor = look.skin
+		desc.RightArmColor = look.skin
+		desc.TorsoColor = look.shirt
+		desc.LeftLegColor = look.pants
+		desc.RightLegColor = look.pants
+		local ok, rig = pcall(Players.CreateHumanoidModelFromDescription, Players, desc, Enum.HumanoidRigType.R15)
+		if ok and rig then
+			rig.Name = tostring(i)
+			rig:FindFirstChildOfClass("Humanoid").DisplayName = look.name
+			rig.Parent = templates
+		else
+			warn("[Companions] Could not generate default rig " .. i .. ": " .. tostring(rig))
+		end
+	end
 end
 
 local squads = {} -- player -> list of companion models
