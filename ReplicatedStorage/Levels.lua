@@ -13,7 +13,8 @@
 --   kind   = "s" static platform, "m" the level's core mechanic, "wall" wall-jump wall with a ledge on top
 -- Coins = which steps get a coin floating above them (3 per level).
 --
--- Default Roblox character: jump height ~7.2 studs, flat jump distance ~12-14 studs.
+-- Default Roblox character: jump height ~7.2 studs, flat jump distance ~8.7 studs.
+-- place() caps every gap to what that jump can clear (see maxGap), so big numbers below are clamped.
 
 local storyModule = script.Parent:FindFirstChild("Story")
 local Story = storyModule and require(storyModule) or {}
@@ -94,9 +95,20 @@ local function extentAlong(size, F)
 	return math.abs(F.X) * size.X / 2 + math.abs(F.Z) * size.Z / 2
 end
 
+-- Longest gap a default character can actually clear when the landing is `rise` higher.
+-- Jump height 7.2, gravity 196.2, walk speed 16; minus 1 stud of safety margin.
+local G, WALK = 196.2, 16
+local V0 = math.sqrt(2 * G * 7.2)
+local function maxGap(rise)
+	local disc = V0 * V0 - 2 * G * math.max(rise, 0)
+	if disc <= 0 then return 0 end
+	return math.floor(WALK * (V0 + math.sqrt(disc)) / G - 1)
+end
+
 -- Places a platform relative to the previous one and returns its record
 local function place(last, F, gap, rise, side, w, l, h)
 	h = h or 1
+	gap = math.min(gap, maxGap(rise)) -- never build an impossible jump
 	local top = last.Top + rise
 	local size = (F.Z ~= 0) and Vector3.new(w, h, l) or Vector3.new(l, h, w)
 	local flat = Vector3.new(last.Center.X, 0, last.Center.Z) + F * (extentAlong(last.Size, F) + gap + l / 2) + rightOf(F) * side
