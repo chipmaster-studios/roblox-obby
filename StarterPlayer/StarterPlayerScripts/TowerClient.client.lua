@@ -165,7 +165,11 @@ local function canFly()
 	if FLY_NAMES[string.lower(player.Name)] then return true end
 	if game.CreatorType == Enum.CreatorType.Group then
 		local ok, rank = pcall(function() return player:GetRankInGroup(game.CreatorId) end)
+
 		if ok and rank == 255 then return true end
+		-- The group owner can show up with a low rank (e.g. "Member", 1), so also check the owner directly.
+		local okInfo, info = pcall(function() return game:GetService("GroupService"):GetGroupInfoAsync(game.CreatorId) end)
+		if okInfo and info and info.Owner and info.Owner.Id == player.UserId then return true end
 		local ok2, role = pcall(function() return player:GetRoleInGroup(game.CreatorId) end)
 		return ok2 and role == "Admin"
 	end
