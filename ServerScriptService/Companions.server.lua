@@ -7,6 +7,23 @@ local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+-- Unlock map: companion N (rig named "N") joins at UNLOCKS[N].Stage.
+-- Read from ReplicatedStorage.Story; this fallback is used if Story is missing.
+local UNLOCKS = {
+	{ Stage = 3, Name = "Pixel" },
+	{ Stage = 6, Name = "Volt" },
+	{ Stage = 9, Name = "Byte" },
+	{ Stage = 12, Name = "Glitch" },
+	{ Stage = 15, Name = "Cache" },
+}
+do
+	local storyModule = game:GetService("ReplicatedStorage"):WaitForChild("Story", 10)
+	local ok, Story = pcall(function() return storyModule and require(storyModule) end)
+	if ok and type(Story) == "table" and type(Story.Companions) == "table" then
+		UNLOCKS = Story.Companions
+	end
+end
+
 -- Startup guard: BuildLevel creates the folder, so give it a few seconds
 local templates = ServerStorage:WaitForChild("Companions", 10)
 if not templates then
@@ -33,7 +50,7 @@ if #templates:GetChildren() == 0 then
 		local ok, rig = pcall(Players.CreateHumanoidModelFromDescription, Players, desc, Enum.HumanoidRigType.R15)
 		if ok and rig then
 			rig.Name = tostring(i)
-			rig:FindFirstChildOfClass("Humanoid").DisplayName = look.name
+			rig:FindFirstChildOfClass("Humanoid").DisplayName = (UNLOCKS[i] and UNLOCKS[i].Name) or look.name
 			rig.Parent = templates
 		else
 			warn("[Companions] Could not generate default rig " .. i .. ": " .. tostring(rig))
@@ -111,8 +128,18 @@ local function rebuildSquad(player)
 	local stats = player:FindFirstChild("leaderstats")
 	if not stats then return end
 	local stage = stats.Stage.Value
-	for i = 1, stage - 1 do -- stage 1 = no companions yet
-		spawnCompanion(player, i)
+	local count, lastName = 0, nil
+	for i, unlock in ipairs(UNLOCKS) do
+		if stage >= unlock.Stage then
+			spawnCompanion(player, i)
+			count += 1
+			lastName = unlock.Name
+		end
+	end
+	player:SetAttribute("LastCompanion", lastName) -- read by GameManager for the "joined" toast
+	local squad = stats:FindFirstChild("Squad")
+	if squad then
+		squad.Value = count
 	end
 end
 
