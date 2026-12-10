@@ -1359,5 +1359,441 @@ def("bloxorz_shrine", "DECOR", 1, {},
 		text(o * CFrame.new(0, 3, 0), UDim2.fromOffset(260, 28), "Roll the block. Stand it upright. Drop it in.", false)
 	end)
 
+---------------------------------------------------------------------------
+-- FLOOR 2 — STORM HARBOR (see FLOOR2-DESIGN.md). Same rules: anything that carries a player is
+-- anchored, moved by CFrame every frame from server time, with its velocity matched. Red = danger,
+-- every timed hazard warns 0.5 s first. Client-side parts (rope grab, gravity flip, double jump)
+-- run in Floor2Client; the server only tags parts and sets attributes.
+---------------------------------------------------------------------------
+local SEA = Color3.fromRGB(40, 90, 120)
+local WOOD = Color3.fromRGB(120, 90, 60)
+local HELPER = Color3.fromRGB(0, 200, 180)
+
+-- decorative sea surface under a gap (never collides, never touched)
+local function sea(m, o, a, b, w, up)
+	return P(m, { Name = "Sea", Size = Vector3.new(w + 10, 0.4, b - a), CFrame = at(o, (a + b) / 2, up or -7, 0),
+		Color = SEA, Material = Enum.Material.Glass, Transparency = 0.35, CanCollide = false, CanTouch = false, CanQuery = false })
+end
+
+-- teach mode catch floor under a gap, with a truss back up to the start ledge at along a
+local function catchNet(m, o, a, b, w)
+	P(m, { Name = "Net", Size = Vector3.new(w + 6, 1, b - a + 2), CFrame = at(o, (a + b) / 2, -6.5, 0),
+		Color = Color3.fromRGB(0, 200, 180), Material = Enum.Material.ForceField })
+	local truss = Instance.new("TrussPart")
+	truss.Anchored = true
+	truss.Size = Vector3.new(2, 6, 2)
+	truss.CFrame = at(o, a + 1, -3, 0)
+	truss.Color = Color3.fromRGB(200, 200, 210)
+	truss.Parent = m
+end
+
+local function moveTo(part, cf, dt)
+	local old = part.Position
+	part.CFrame = cf
+	part.AssemblyLinearVelocity = (cf.Position - old) / math.max(dt, 1 / 240)
+end
+
+-- a small anchored helper robot (plain parts, no likeness of anyone)
+local function helperBot(m, cf, name)
+	local bot = Instance.new("Model")
+	bot.Name = name or "Helper"
+	local body = P(bot, { Name = "Body", Size = Vector3.new(2, 2.6, 1.4), CFrame = cf * CFrame.new(0, 1.3, 0),
+		Color = HELPER, Material = Enum.Material.SmoothPlastic, CanCollide = false })
+	P(bot, { Name = "Head", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), CFrame = cf * CFrame.new(0, 3.4, 0),
+		Color = Color3.fromRGB(230, 240, 240), Material = Enum.Material.SmoothPlastic, CanCollide = false })
+	P(bot, { Name = "Eye", Size = Vector3.new(1, 0.3, 0.2), CFrame = cf * CFrame.new(0, 3.5, -0.75),
+		Color = HELPER, Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
+	bot.PrimaryPart = body
+	bot.Parent = m
+	return bot, body
+end
+
+local function tweenModel(bot, toCF, seconds)
+	local v = Instance.new("CFrameValue")
+	v.Value = bot:GetPivot()
+	v.Changed:Connect(function(cf) bot:PivotTo(cf) end)
+	local tw = TweenService:Create(v, TweenInfo.new(seconds, Enum.EasingStyle.Sine), { Value = toCF })
+	tw:Play()
+	tw.Completed:Wait()
+	v:Destroy()
+end
+
+local function billboard(parent, text, color)
+	local g = Instance.new("BillboardGui")
+	g.Size, g.StudsOffset, g.MaxDistance = UDim2.fromOffset(160, 36), Vector3.new(0, 3, 0), 90
+	local l = Instance.new("TextLabel")
+	l.Size, l.BackgroundTransparency, l.TextScaled = UDim2.fromScale(1, 1), 1, true
+	l.Font, l.TextStrokeTransparency, l.TextColor3 = Enum.Font.GothamBold, 0, color or Color3.new(1, 1, 1)
+	l.Text = text
+	l.Parent = g
+	g.Parent = parent
+	return l
+end
+
+-- buoy_hop (MOVEMENT 2): hop across 4 buoys bobbing on the swell, each a different phase
+def("buoy_hop", "MOVEMENT", 2, { Width = 8, Gap = 4, Timing = 1.2 },
+	function(p)
+		local g = gapOf(p, 4)
+		return { Length = 6 + 4 * (4 + g) + g + 6, Rise = 0, MinRise = -2, ExitWidth = width(p, 6) }
+	end,
+	function(m, o, p)
+		local g, w = gapOf(p, 4), width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		local L = 6 + 4 * (4 + g) + g + 6
+		exitPad(m, o, L, 0, w, p)
+		sea(m, o, 6, L - 6, w)
+		local amp, period = p.Safe and 1 or 1.5, 1.8 + (p.Timing or 1.2)
+		local buoys = {}
+		for i = 1, 4 do
+			local along = 6 + g + 2 + (i - 1) * (4 + g)
+			local b = P(m, { Name = "Buoy", Size = Vector3.new(math.min(w, 6), 1, 4), CFrame = at(o, along, -0.5, 0),
+				Color = Color3.fromRGB(255, 150, 40), Material = Enum.Material.SmoothPlastic })
+			table.insert(buoys, { part = b, along = along, phase = i * 0.6 })
+		end
+		running(m, function(t, dt)
+			for _, b in ipairs(buoys) do
+				moveTo(b.part, at(o, b.along, -0.5 + amp * math.sin(2 * math.pi * t / period + b.phase), 0), dt)
+			end
+		end)
+	end)
+
+-- water_pool (MOVEMENT 2): Terrain water you swim across (Roblox's own swimming), climb out on a truss
+def("water_pool", "MOVEMENT", 2, { Width = 8, Gap = 4 },
+	function(p) return { Length = 36, Rise = 0, MinRise = -9, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, 36, 0, w, p)
+		P(m, { Name = "PoolFloor", Size = Vector3.new(w + 6, 1, 24), CFrame = at(o, 18, -9.5, 0), Color = Color3.fromRGB(70, 80, 85), Material = Enum.Material.Slate })
+		for _, s in ipairs({ -1, 1 }) do
+			P(m, { Name = "PoolWall", Size = Vector3.new(1, 10, 24), CFrame = at(o, 18, -4.5, s * ((w + 6) / 2 + 0.5)), Color = Color3.fromRGB(70, 80, 85), Material = Enum.Material.Slate })
+		end
+		local truss = Instance.new("TrussPart")
+		truss.Anchored, truss.Size, truss.CFrame = true, Vector3.new(2, 10, 2), at(o, 29, -5, 0)
+		truss.Color = Color3.fromRGB(200, 200, 210)
+		truss.Parent = m
+		task.defer(function()
+			workspace.Terrain:FillBlock(at(o, 18, -5, 0), Vector3.new(w + 6, 8, 24), Enum.Material.Water)
+		end)
+	end)
+
+-- elevator_lift (VERTICALITY 2): a platform rising and falling 12 studs on a sine; ride it up
+def("elevator_lift", "VERTICALITY", 2, { Width = 8, Gap = 4, Timing = 1.2 },
+	function(p)
+		local g = gapOf(p, 4)
+		return { Length = 18 + 2 * g, Rise = 12, MinRise = 0, ExitWidth = width(p, 6) }
+	end,
+	function(m, o, p)
+		local g, w = gapOf(p, 4), width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		slab(m, o, 12 + 2 * g, 18 + 2 * g, 12, w, { Name = "Exit", Color = p.Color })
+		local mid = 6 + g + 3
+		local lift = P(m, { Name = "Lift", Size = Vector3.new(w, 1, 6), CFrame = at(o, mid, -0.5, 0),
+			Color = Color3.fromRGB(255, 200, 40), Material = Enum.Material.DiamondPlate })
+		for _, s in ipairs({ -1, 1 }) do
+			P(m, { Name = "LiftRail", Size = Vector3.new(0.5, 16, 0.5), CFrame = at(o, mid, 7, s * (w / 2 + 0.6)),
+				Color = Color3.fromRGB(90, 90, 100), CanCollide = false, CanTouch = false })
+		end
+		local period = 4 + 2 * (p.Timing or 1.2)
+		running(m, function(t, dt)
+			local y = 12 * (1 - math.cos(2 * math.pi * t / period)) / 2
+			moveTo(lift, at(o, mid, y - 0.5, 0), dt)
+		end)
+	end)
+
+-- rope_swing (PLATFORM 3): a rope swings across a 16-stud gap. Jump to grab the handle (client),
+-- press Jump to let go with the rope's speed. Position is a pure function of server time, so the
+-- client computes exactly the same handle position as the server draws.
+def("rope_swing", "PLATFORM", 3, { Width = 8, Gap = 4, Timing = 1.2 },
+	function(p) return { Length = 34, Rise = 0, MinRise = p.Safe and -6 or 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 8, 0, w, { Color = p.Color })
+		slab(m, o, 24, 34, 0, w, { Name = "Exit", Color = p.Color })
+		sea(m, o, 8, 24, w)
+		if p.Safe then catchNet(m, o, 8, 24, w) end
+		local pivot = at(o, 16, 17, 0)
+		local L, amp, period = 14, math.rad(48), 2.6 + (p.Timing or 1.2)
+		P(m, { Name = "Mast", Size = Vector3.new(1, 1, 20), CFrame = pivot * CFrame.new(0, 0.5, 0), Color = WOOD, Material = Enum.Material.Wood })
+		local rope = P(m, { Name = "Rope", Size = Vector3.new(0.3, L, 0.3), CFrame = pivot, Color = Color3.fromRGB(200, 180, 130),
+			Material = Enum.Material.Fabric, CanCollide = false, CanTouch = false, CanQuery = false })
+		local handle = P(m, { Name = "RopeHandle", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), CFrame = pivot,
+			Color = Color3.fromRGB(255, 220, 40), Material = Enum.Material.Neon, CanCollide = false, CanQuery = false })
+		handle:SetAttribute("Pivot", pivot.Position)
+		handle:SetAttribute("Axis", o.LookVector)
+		handle:SetAttribute("Len", L)
+		handle:SetAttribute("Amp", amp)
+		handle:SetAttribute("Period", period)
+		CollectionService:AddTag(handle, "RopeHandle")
+		running(m, function(t)
+			local a = amp * math.sin(2 * math.pi * t / period)
+			local pos = pivot.Position + o.LookVector * (L * math.sin(a)) - Vector3.new(0, L * math.cos(a), 0)
+			handle.CFrame = CFrame.new(pos)
+			rope.CFrame = CFrame.lookAt((pivot.Position + pos) / 2, pos) * CFrame.Angles(math.rad(90), 0, 0)
+			-- the handle glows brightest near the ends of the swing: the release window
+			handle.Transparency = 0.5 - 0.5 * math.abs(math.sin(2 * math.pi * t / period))
+		end)
+	end)
+
+-- drawbridge_cycle (TIMING 4): two bridge halves over a 16-stud gap lift on a fixed cycle.
+-- Lamps: green = down, white flashing 0.5 s = about to lift, red = up/moving.
+def("drawbridge_cycle", "TIMING", 4, { Width = 8, Gap = 4, Timing = 1.2 },
+	function(p) return { Length = 28, Rise = 0, MinRise = p.Safe and -6 or 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, 28, 0, w, p)
+		sea(m, o, 6, 22, w)
+		if p.Safe then catchNet(m, o, 6, 22, w) end
+		local hingeA, hingeB = at(o, 6, -0.5, 0), at(o, 22, -0.5, 0)
+		local halfA = P(m, { Name = "BridgeA", Size = Vector3.new(w, 1, 8), CFrame = hingeA * CFrame.new(0, 0, -4), Color = WOOD, Material = Enum.Material.WoodPlanks })
+		local halfB = P(m, { Name = "BridgeB", Size = Vector3.new(w, 1, 8), CFrame = hingeB * CFrame.new(0, 0, 4), Color = WOOD, Material = Enum.Material.WoodPlanks })
+		local lamps = {}
+		for _, a in ipairs({ 5, 23 }) do
+			P(m, { Name = "LampPost", Size = Vector3.new(0.6, 6, 0.6), CFrame = at(o, a, 3, -(w / 2 + 0.6)), Color = Color3.fromRGB(60, 60, 70), CanCollide = false })
+			table.insert(lamps, P(m, { Name = "Lamp", Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), CFrame = at(o, a, 6.5, -(w / 2 + 0.6)),
+				Color = Color3.fromRGB(60, 255, 90), Material = Enum.Material.Neon, CanCollide = false, CanTouch = false }))
+		end
+		local flat, up = 2 + 2 * (p.Timing or 1.2), 1.4
+		local cycle = flat + 0.5 + 1 + up + 1
+		local maxA = math.rad(p.Safe and 40 or 70)
+		local GREEN, RED = Color3.fromRGB(60, 255, 90), DANGER
+		running(m, function(t)
+			local s = t % cycle
+			local a, c = 0, GREEN
+			if s < flat then
+				a, c = 0, GREEN
+			elseif s < flat + 0.5 then
+				a, c = 0, (math.floor((s - flat) / 0.1) % 2 == 0) and FLASH or GREEN
+			elseif s < flat + 1.5 then
+				a, c = maxA * (s - flat - 0.5), RED
+			elseif s < flat + 1.5 + up then
+				a, c = maxA, RED
+			else
+				a, c = maxA * (1 - (s - flat - 1.5 - up)), RED
+			end
+			halfA.CFrame = hingeA * CFrame.Angles(a, 0, 0) * CFrame.new(0, 0, -4)
+			halfB.CFrame = hingeB * CFrame.Angles(-a, 0, 0) * CFrame.new(0, 0, 4)
+			for _, l in ipairs(lamps) do l.Color = c end
+		end)
+	end)
+
+-- gravity_flip_zone (MOVEMENT 4): a purple box over a 22-stud pit. Inside it your gravity points UP
+-- (client), so you fall to the ceiling and cross along it; leave the box and you drop onto the exit.
+def("gravity_flip_zone", "MOVEMENT", 4, { Width = 8, Gap = 4 },
+	function(p) return { Length = 38, Rise = 0, MinRise = p.Safe and -6 or 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		slab(m, o, 28, 38, 0, w, { Name = "Exit", Color = p.Color })
+		sea(m, o, 6, 28, w)
+		if p.Safe then catchNet(m, o, 6, 28, w) end
+		P(m, { Name = "FlipCeiling", Size = Vector3.new(w + 4, 1, 26), CFrame = at(o, 17, 14.5, 0), Color = Color3.fromRGB(90, 60, 140), Material = Enum.Material.Slate })
+		for _, s in ipairs({ -1, 1 }) do
+			P(m, { Name = "FlipWall", Size = Vector3.new(0.6, 15, 22), CFrame = at(o, 17, 7, s * (w / 2 + 2.3)),
+				Color = Color3.fromRGB(170, 90, 255), Material = Enum.Material.Glass, Transparency = 0.7 })
+		end
+		P(m, { Name = "FlipGlow", Size = Vector3.new(w + 4, 14, 21), CFrame = at(o, 17, 7, 0), Color = Color3.fromRGB(170, 90, 255),
+			Material = Enum.Material.ForceField, Transparency = 0.6, CanCollide = false, CanTouch = false, CanQuery = false })
+		P(m, { Name = "ReleaseStrip", Size = Vector3.new(w + 4, 0.3, 1), CFrame = at(o, 27, 13.9, 0), Color = Color3.fromRGB(255, 255, 255),
+			Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
+		region(m, at(o, 17, 7, 0), Vector3.new(w + 4, 14, 21), "GravityFlip")
+	end)
+
+-- current_channel (PLATFORM 3): swim a 30-stud water channel while the current drags you sideways
+-- toward a red reef. Climb out on the truss.
+def("current_channel", "PLATFORM", 3, { Width = 8, Gap = 4, Strength = 14 },
+	function(p) return { Length = 42, Rise = 0, MinRise = -8, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		local cw = w + 6
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, 42, 0, w, p)
+		P(m, { Name = "ChannelFloor", Size = Vector3.new(cw, 1, 30), CFrame = at(o, 21, -7.5, 0), Color = Color3.fromRGB(70, 80, 85), Material = Enum.Material.Slate })
+		P(m, { Name = "ChannelWall", Size = Vector3.new(1, 8, 30), CFrame = at(o, 21, -3.5, -(cw / 2 + 0.5)), Color = Color3.fromRGB(70, 80, 85), Material = Enum.Material.Slate })
+		local reef = P(m, { Name = "Reef", Size = Vector3.new(1.5, 8, 30), CFrame = at(o, 21, -3.5, cw / 2 + 0.75) })
+		lethal(reef, p)
+		local truss = Instance.new("TrussPart")
+		truss.Anchored, truss.Size, truss.CFrame = true, Vector3.new(2, 8, 2), at(o, 35, -4, 0)
+		truss.Color = Color3.fromRGB(200, 200, 210)
+		truss.Parent = m
+		local strength = (p.Strength or 14) * (p.Safe and 0.6 or 1)
+		region(m, at(o, 21, -3, 0), Vector3.new(cw, 10, 30), "WindZone", { WindDir = o.RightVector, Strength = strength })
+		task.defer(function()
+			workspace.Terrain:FillBlock(at(o, 21, -4, 0), Vector3.new(cw, 6, 30), Enum.Material.Water)
+		end)
+	end)
+
+-- ferry_raft (PLATFORM 3): a raft shuttles across 34 studs of water, pausing at each dock
+def("ferry_raft", "PLATFORM", 3, { Width = 8, Gap = 4, Timing = 1.2 },
+	function(p) return { Length = 48, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, 48, 0, w, p)
+		sea(m, o, 6, 42, w)
+		local raft = P(m, { Name = "Raft", Size = Vector3.new(w, 1, 8), CFrame = at(o, 11, -0.5, 0), Color = WOOD, Material = Enum.Material.WoodPlanks })
+		local period = 8 + 2 * (p.Timing or 1.2)
+		running(m, function(t, dt)
+			local s = (1 - math.cos(2 * math.pi * t / period)) / 2
+			s = s * s * (3 - 2 * s) -- eases in and out: it lingers at each dock
+			moveTo(raft, at(o, 11 + 26 * s, -0.5, 0), dt)
+		end)
+	end)
+
+-- collapsing_pier (HAZARD 4): step on the pier and its planks start dropping into the sea one by
+-- one behind you. Each plank turns red and shakes for 0.5 s first. Resets when the pier is empty.
+def("collapsing_pier", "HAZARD", 4, { Width = 8, Gap = 4, Timing = 1.2 },
+	function(p) return { Length = 44, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		exitPad(m, o, 44, 0, w, p)
+		sea(m, o, 6, 38, w)
+		local planks = {}
+		for i = 1, 11 do
+			if i ~= 5 and i ~= 9 then -- two 2-stud hops along the way
+				local a = 6 + (i - 1) * 3 - 1
+				local pl = slab(m, o, a + 1, a + 3, 0, w, { Name = "Plank", Color = WOOD, Material = Enum.Material.WoodPlanks })
+				table.insert(planks, { part = pl, base = pl.CFrame })
+			end
+		end
+		local step = (0.3 + 0.2 * (p.Timing or 1.2)) * (p.Safe and 1.4 or 1)
+		local boxCF, boxSize = at(o, 22, 6, 0), Vector3.new(w + 6, 20, 36)
+		local startT
+		local function reset()
+			startT = nil
+			for _, pl in ipairs(planks) do
+				pl.part.CFrame, pl.part.Color, pl.part.Transparency, pl.part.CanCollide = pl.base, WOOD, 0, true
+			end
+		end
+		onDeathIn(m, boxCF, boxSize, reset)
+		loop(m, function()
+			RunService.Heartbeat:Wait()
+			if #playersIn(boxCF, boxSize) == 0 then
+				if startT then reset() end
+				return
+			end
+			startT = startT or os.clock()
+			local e = os.clock() - startT - 1 -- 1 s head start
+			for i, pl in ipairs(planks) do
+				local fallAt = (i - 1) * step + 0.5
+				if e >= fallAt then
+					if pl.part.CanCollide then
+						pl.part.CanCollide, pl.part.Transparency = false, 0.8
+						pl.part.CFrame = pl.base * CFrame.new(0, -3, 0)
+					end
+				elseif e >= fallAt - 0.5 then -- warning: red + shake
+					pl.part.Color = DANGER
+					pl.part.CFrame = pl.base * CFrame.new((math.floor(e * 10) % 2 == 0) and 0.15 or -0.15, 0, 0)
+				end
+			end
+		end)
+	end)
+
+-- chase_wall (HAZARD 3): a red wall sweeps along the run behind you once you leave the start
+def("chase_wall", "HAZARD", 3, { Width = 8, Gap = 4, Timing = 1.2 },
+	function(p) return { Length = 52, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 6, 0, w, { Color = p.Color })
+		for _, s in ipairs({ { 6, 16 }, { 19, 29 }, { 32, 46 } }) do slab(m, o, s[1], s[2], 0, w, { Color = p.Color }) end
+		exitPad(m, o, 52, 0, w, p)
+		sea(m, o, 6, 46, w)
+		local wall = P(m, { Name = "ChaseWall", Size = Vector3.new(w + 2, 10, 1), CFrame = at(o, 4, 5, 0), CanCollide = false })
+		wall.Color, wall.Material, wall.Transparency = DANGER, Enum.Material.Neon, 0.25
+		local speed = (p.Safe and 8 or 10) + (1.2 - (p.Timing or 1.2)) * 3
+		local boxCF, boxSize = at(o, 26, 6, 0), Vector3.new(w + 6, 20, 40)
+		local pos, active = 4, false
+		local function reset() pos, active = 4, false; wall.CFrame = at(o, 4, 5, 0) end
+		onDeathIn(m, boxCF, boxSize, reset)
+		loop(m, function()
+			local dt = RunService.Heartbeat:Wait()
+			if #playersIn(boxCF, boxSize) == 0 then
+				if active or pos ~= 4 then reset() end
+				return
+			end
+			if not active then warn05(wall, false); active = true; return end
+			pos = math.min(pos + speed * dt, 46)
+			wall.CFrame = at(o, pos, 5, 0)
+			for _, plr in ipairs(Players:GetPlayers()) do
+				local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+				if root then
+					local rel = wall.CFrame:PointToObjectSpace(root.Position)
+					if rel.Z > -0.8 and rel.Z < 6 and math.abs(rel.X) < wall.Size.X / 2 and math.abs(rel.Y) < 6 then
+						hurt(plr.Character, p)
+					end
+				end
+			end
+		end)
+	end)
+
+-- companion_switch (UTILITY 2): ask the helper bot to hold the gate. It walks to the side switch;
+-- the gate opens for 6 s (9 s with Pixel from the Lift), flashes 0.5 s, then closes.
+def("companion_switch", "UTILITY", 2, { Width = 8, Gap = 4 },
+	function(p) return { Length = 22, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 22, 0, w, { Color = p.Color })
+		slab(m, o, 6, 12, 0, 5, { Name = "SwitchLedge", Color = p.Color, Side = -(w / 2 + 2.5) })
+		local lever = P(m, { Name = "Switch", Size = Vector3.new(1.4, 2, 1.4), CFrame = at(o, 9, 1, -(w / 2 + 3)),
+			Color = DANGER, Material = Enum.Material.Neon, CanCollide = false })
+		local gate = P(m, { Name = "Gate", Size = Vector3.new(w + 0.4, 10, 1), CFrame = at(o, 14, 5, 0),
+			Color = Color3.fromRGB(120, 200, 255), Material = Enum.Material.Glass, Transparency = 0.3 })
+		local label = billboard(gate, "Ask the helper", Color3.fromRGB(200, 255, 250))
+		local home = at(o, 3, 0, -(w / 2 - 1)) * CFrame.Angles(0, math.rad(-90), 0)
+		local bot, body = helperBot(m, home)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText, prompt.ObjectText, prompt.HoldDuration, prompt.MaxActivationDistance = "Hold the gate", "Helper", 0, 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = body
+		local busy = false
+		prompt.Triggered:Connect(function(plr)
+			if busy then return end
+			busy = true
+			prompt.Enabled = false
+			local hold = (plr:GetAttribute("Companion2") == "Pixel") and 9 or 6
+			tweenModel(bot, at(o, 9, 0, -(w / 2 + 3) + 1.5) * CFrame.Angles(0, math.rad(-90), 0), 1.2)
+			lever.Color = Color3.fromRGB(60, 255, 90)
+			gate.CanCollide, gate.Transparency = false, 0.85
+			for s = hold, 1, -1 do
+				label.Text = ("Gate open: %d"):format(s)
+				if s == 1 then
+					task.wait(0.5)
+					warn05(gate, false)
+				else
+					task.wait(1)
+				end
+			end
+			gate.CanCollide, gate.Transparency = true, 0.3
+			lever.Color = DANGER
+			label.Text = "Ask the helper"
+			tweenModel(bot, home, 1.2)
+			prompt.Enabled = true
+			busy = false
+		end)
+	end)
+
+-- companion_boost (UTILITY 3): an 11-stud ledge, too tall to jump. The helper bot gives you a
+-- double jump for 10 s (14 s with Volt from the Lift). Floor2Client does the second jump.
+def("companion_boost", "UTILITY", 3, { Width = 8, Gap = 4 },
+	function(p) return { Length = 18, Rise = 11, MinRise = 0, ExitWidth = width(p, 6) } end,
+	function(m, o, p)
+		local w = width(p, 6)
+		slab(m, o, 0, 10, 0, w, { Color = p.Color })
+		P(m, { Name = "Ledge", Size = Vector3.new(w, 11, 8), CFrame = at(o, 14, 5.5, 0), Color = Color3.fromRGB(110, 110, 120), Material = Enum.Material.Slate })
+		P(m, { Name = "Exit", Size = Vector3.new(w, 0.2, 8), CFrame = at(o, 14, 11.05, 0), Color = p.Color, CanCollide = false })
+		local bot, body = helperBot(m, at(o, 3, 0, -(w / 2 - 1)) * CFrame.Angles(0, math.rad(-90), 0))
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText, prompt.ObjectText, prompt.HoldDuration, prompt.MaxActivationDistance = "Double jump", "Helper", 0, 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = body
+		prompt.Triggered:Connect(function(plr)
+			local secs = (plr:GetAttribute("Companion2") == "Volt") and 14 or 10
+			plr:SetAttribute("DoubleJumpUntil", workspace:GetServerTimeNow() + secs)
+		end)
+		local _ = bot
+	end)
+
 Lib.Entries = entries
 return Lib

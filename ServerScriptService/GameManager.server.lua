@@ -197,6 +197,7 @@ local function deathYFor(player)
 end
 
 local function sendToCheckpoint(player)
+	if player:GetAttribute("Floor") == 2 then return end -- Floor2 script handles Floor 2
 	local stats = getStats(player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -326,6 +327,7 @@ local function setupPlayer(player)
 		barText.Parent = barBack
 		barBack.Parent = screen
 		local function refresh()
+			if player:GetAttribute("Floor") == 2 then return end -- Floor2 script writes the HUD there
 			local t = tower.Value
 			local level = player:GetAttribute("Level") or 1
 			-- The 3 towers are sections of Floor 1 (of 10 planned floors)
