@@ -1,12 +1,11 @@
-# House rules for AI assistants (Claude, ChatGPT/Codex, Cursor, Copilot, etc.)
+# Notes for AI assistants (Claude, ChatGPT/Codex, Cursor, Copilot, etc.)
 
 Read this before changing anything in this repo. It applies to every dev's assistant equally.
 
 **Using ChatGPT?** It won't read this file on its own. Make a ChatGPT **Project** for Chipmaster
 Obby and paste this whole file into the Project's **Instructions** (or upload it as a Project
 file). Re-paste it when it changes. Codex, Cursor and Claude Code pick it up automatically.
-The humans on the team decide; these rules are what we've agreed so far. If a rule seems wrong,
-say so to your dev instead of quietly ignoring it.
+These are defaults, not rules. The devs decide, and anyone can change this file.
 
 ## The project
 - **Chipmaster Obby**, a Roblox obby. Repo: `chipmaster-studios/roblox-obby`.
@@ -33,28 +32,27 @@ say so to your dev instead of quietly ignoring it.
 | `FLOOR2-DESIGN.md` | Floor 2 design doc. |
 | `tools/gen_floor2.py` | Generates the Floor 2 level list. |
 
-## Hard rules (don't break these)
-1. **Don't change the boss, the companions, the story, or moderation decisions** unless your dev
-   explicitly asks for that specific change.
-2. **No paid assets, no external/uploaded sounds, no free-model inserts.** Build from plain Parts in code.
-3. **No real-person likeness** and nothing that risks Roblox moderation.
-4. **Monetization stays fair:** no level skips, no speed or gravity boosts, no flight for buyers.
-   Cosmetics and convenience only.
-5. **Never say something is "tested" unless a human played it.** Say "untested" or "compiles".
-6. **Don't publish to Roblox or restart servers** unless your dev tells you to, and tell the team
-   (see "Shipping" below).
-7. **Never paste secrets** (API keys, cookies, `.ROBLOSECURITY`) into code, commits or chat.
+## How we've been doing things
+None of this is fixed. It's how the game has been built so far, so follow it by default and
+check with your dev (and the team) before going a different way.
+- The boss, companions and story are shared work, so talk it over with the team before big changes.
+- So far everything is built from plain Parts in code: no paid assets, uploaded sounds or free models.
+- Keep it Roblox-safe: no real-person likeness or anything likely to get moderated.
+- Game passes have been cosmetic or convenience only (no skips, speed or flight).
+- Be honest about testing: say "untested" unless someone actually played it.
+- Publishing and server restarts affect everyone, so give the team a heads-up.
+- Keep API keys, cookies and other secrets out of code and commits.
 
-## Building obstacles
+## Building obstacles (current conventions)
 - Add new obstacles with `def(name, category, tier, defaults, footprint, build)` in
-  `ObstacleLibrary.lua`. Don't build obstacles ad hoc inside level files.
+  `ObstacleLibrary.lua`. That keeps levels easy to lay out.
 - Every part anchored. Anything that carries a player (moving platforms, ferries) is anchored and
   moved every frame by CFrame with its velocity matched. No hinge or prismatic constraints.
 - **Red neon means danger and only danger.** Every lethal part is bright red neon (`Lib.DANGER`);
   nothing else is red neon.
 - Every timed hazard flashes or jitters for **0.5 s** before it hits.
 - Jumps must be physically makeable: flat or up to +2 studs, gap at most 7; +3 rise, gap at most 6.
-  Levels.lua enforces spacing; don't bypass it.
+  Levels.lua handles spacing.
 - Each level keeps its obstacle count, category mix and difficulty tier unless the team decides
   otherwise. Level 1 is the first thing new players see, so keep it gentle.
 - Floor 2 lives at X=4000 under `Workspace.Course.Floor2` and uses its own attributes
@@ -64,7 +62,7 @@ say so to your dev instead of quietly ignoring it.
 ## Working alongside the other devs
 - **`git pull --rebase` before you start and before you push.** Build on top of other people's
   work, never over it.
-- Don't rewrite, revert or "clean up" someone else's recent change unless your dev asks. If
+- Avoid rewriting, reverting or "clean up" someone else's recent change unless your dev asks. If
   something looks broken, point it out (GitHub issue or a message to the team) and let its
   author weigh in.
 - Small, focused commits with a plain-English message saying what changed and why.
