@@ -168,6 +168,22 @@ local function hideCoin(name)
 		local burst = coin:FindFirstChild("Burst") -- starter coin: the first-success burst
 		if burst and burst:IsA("ParticleEmitter") and coin.Transparency < 1 then
 			burst:Emit(40)
+		elseif coin.Transparency < 1 and coin:IsA("BasePart") then
+			-- small gold pop for every other coin
+			local a = Instance.new("Attachment")
+			a.WorldPosition = coin.Position
+			a.Parent = Workspace.Terrain
+			local pop = Instance.new("ParticleEmitter")
+			pop.Enabled = false
+			pop.Color = ColorSequence.new(Color3.fromRGB(255, 215, 0))
+			pop.LightEmission = 1
+			pop.Size = NumberSequence.new(0.5, 0)
+			pop.Lifetime = NumberRange.new(0.4, 0.7)
+			pop.Speed = NumberRange.new(8, 14)
+			pop.SpreadAngle = Vector2.new(180, 180)
+			pop.Parent = a
+			pop:Emit(14)
+			game:GetService("Debris"):AddItem(a, 1.5)
 		end
 		coin.LocalTransparencyModifier = 1
 		coin.Transparency = 1 -- client-only change; other players still see their copy

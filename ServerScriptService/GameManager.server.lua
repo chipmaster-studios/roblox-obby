@@ -359,8 +359,20 @@ local function addSound(part, name, id)
 end
 
 -- Tower checkpoints: reaching tower N+1's start pad moves you up ----------
+Players.RespawnTime = 1.5 -- back in the game in under 2 seconds
+
 forEachPart(checkpoints, function(cp)
 	addSound(cp, "CheckpointSound", "rbxasset://sounds/button.wav")
+	local burst = Instance.new("ParticleEmitter")
+	burst.Name = "CheckpointBurst"
+	burst.Enabled = false
+	burst.Color = ColorSequence.new(Color3.fromRGB(118, 255, 3), Color3.fromRGB(255, 255, 255))
+	burst.LightEmission = 1
+	burst.Size = NumberSequence.new(0.8, 0)
+	burst.Lifetime = NumberRange.new(0.6, 1.1)
+	burst.Speed = NumberRange.new(18, 30)
+	burst.SpreadAngle = Vector2.new(70, 70)
+	burst.Parent = cp
 	cp.Touched:Connect(function(hit)
 		local player = getPlayer(hit)
 		local stats = getStats(player)
@@ -370,6 +382,7 @@ forEachPart(checkpoints, function(cp)
 			stats.Tower.Value = number
 			player:SetAttribute("Level", firstLevel(number))
 			cp.CheckpointSound:Play()
+			cp.CheckpointBurst:Emit(50)
 		end
 	end)
 end)
