@@ -587,7 +587,8 @@ wallJumpSuccess.OnServerEvent:Connect(function(player, wall)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not root or not humanoid or humanoid.Health <= 0 then return end
-	if humanoid.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Y < 10 then return end
+	-- Character physics are client-owned; their updated jump velocity may not replicate
+	-- before this remote arrives. The wall-distance check below is the reliable validation.
 	local currentLevel = player:GetAttribute("Floor") == 2
 		and player:GetAttribute("F2Level") or player:GetAttribute("Level")
 	local wallLevel = wall:GetAttribute("F2Level") or wall:GetAttribute("Level")
