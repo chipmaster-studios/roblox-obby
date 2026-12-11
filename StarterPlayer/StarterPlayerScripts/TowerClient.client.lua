@@ -17,10 +17,37 @@ local wallJumpSuccess = ReplicatedStorage:WaitForChild("WallJumpSuccess", 30)
 
 local player = Players.LocalPlayer
 
--- Shift lock: press Left Shift to lock the camera behind the character.
--- Touch players get an on-screen toggle in the same corner as the creator Fly button.
+-- Shift lock: Left Shift on keyboard, R3 on PlayStation/Xbox controllers,
+-- and a large touch toggle on phones/tablets.
 local shiftLocked = false
 local RunService = game:GetService("RunService")
+local shiftLockButton
+local consoleHint
+local function refreshShiftLockLabels()
+	if shiftLockButton then
+		shiftLockButton.Text = shiftLocked and "SHIFT LOCK: ON" or "SHIFT LOCK"
+		shiftLockButton.BackgroundColor3 = shiftLocked and Color3.fromRGB(118, 255, 3) or Color3.fromRGB(20, 20, 25)
+		shiftLockButton.TextColor3 = shiftLocked and Color3.fromRGB(20, 20, 25) or Color3.fromRGB(255, 255, 255)
+	end
+	if consoleHint then
+		consoleHint.Visible = UserInputService.GamepadEnabled
+		consoleHint.Text = shiftLocked and "R3  •  SHIFT LOCK ON" or "R3  •  SHIFT LOCK"
+	end
+end
+local function setShiftLock(on)
+	shiftLocked = on
+	-- Mouse locking is only meaningful on keyboard/mouse; gamepad and touch keep their camera input.
+	if UserInputService.MouseEnabled and not UserInputService.TouchEnabled then
+		UserInputService.MouseBehavior = on and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.AutoRotate = not on
+		humanoid.CameraOffset = on and Vector3.new(1.6, 0, 0) or Vector3.zero
+	end
+	refreshShiftLockLabels()
+end
 RunService:BindToRenderStep("ObbyShiftLockFacing", Enum.RenderPriority.Camera.Value + 1, function()
 	if not shiftLocked then return end
 	local character = player.Character
@@ -33,55 +60,62 @@ RunService:BindToRenderStep("ObbyShiftLockFacing", Enum.RenderPriority.Camera.Va
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
 	end
 end)
-local shiftLockButton
-local shiftLockConnections = {}
-local function setShiftLock(on)
-	shiftLocked = on
-	UserInputService.MouseBehavior = on and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.AutoRotate = not on
-		humanoid.CameraOffset = on and Vector3.new(1.75, 0, 0) or Vector3.zero
-	end
-	if shiftLockButton then
-		shiftLockButton.Text = on and "SHIFT LOCK: ON" or "SHIFT LOCK"
-		shiftLockButton.BackgroundColor3 = on and Color3.fromRGB(118, 255, 3) or Color3.fromRGB(20, 20, 25)
-		shiftLockButton.TextColor3 = on and Color3.fromRGB(20, 20, 25) or Color3.fromRGB(255, 255, 255)
-	end
-end
 local function hookShiftLockCharacter(character)
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid then
 		humanoid.AutoRotate = not shiftLocked
-		humanoid.CameraOffset = shiftLocked and Vector3.new(1.75, 0, 0) or Vector3.zero
+		humanoid.CameraOffset = shiftLocked and Vector3.new(1.6, 0, 0) or Vector3.zero
 	end
 end
 player.CharacterAdded:Connect(hookShiftLockCharacter)
 if player.Character then task.spawn(hookShiftLockCharacter, player.Character) end
 UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode == Enum.KeyCode.ButtonR3 then
+		setShiftLock(not shiftLocked)
+		return
+	end
 	if processed then return end
 	if input.KeyCode == Enum.KeyCode.LeftShift then setShiftLock(not shiftLocked) end
 end)
+UserInputService.GamepadConnected:Connect(refreshShiftLockLabels)
+UserInputService.GamepadDisconnected:Connect(refreshShiftLockLabels)
 task.spawn(function()
 	local gui = player:WaitForChild("PlayerGui")
 	local screen = Instance.new("ScreenGui")
 	screen.Name = "ShiftLockControls"
 	screen.ResetOnSpawn = false
+
+	-- Large touch target, offset above the default mobile jump controls.
 	shiftLockButton = Instance.new("TextButton")
 	shiftLockButton.Name = "ToggleShiftLock"
-	shiftLockButton.Size = UDim2.new(0, 130, 0, 40)
-	shiftLockButton.Position = UDim2.new(1, -145, 0.5, 50)
+	shiftLockButton.Size = UDim2.new(0, 160, 0, 52)
+	shiftLockButton.Position = UDim2.new(1, -174, 0.5, 52)
 	shiftLockButton.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-	shiftLockButton.BackgroundTransparency = 0.2
+	shiftLockButton.BackgroundTransparency = 0.15
 	shiftLockButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 	shiftLockButton.Font = Enum.Font.GothamBold
 	shiftLockButton.TextScaled = true
 	shiftLockButton.Text = "SHIFT LOCK"
+	shiftLockButton.Visible = UserInputService.TouchEnabled
 	Instance.new("UICorner", shiftLockButton).CornerRadius = UDim.new(0.3, 0)
 	shiftLockButton.Activated:Connect(function() setShiftLock(not shiftLocked) end)
 	shiftLockButton.Parent = screen
+
+	-- Console hint makes the controller toggle discoverable on PS5 and Xbox.
+	consoleHint = Instance.new("TextLabel")
+	consoleHint.Name = "ConsoleShiftLockHint"
+	consoleHint.Size = UDim2.new(0, 205, 0, 34)
+	consoleHint.Position = UDim2.new(1, -220, 0.18, 0)
+	consoleHint.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+	consoleHint.BackgroundTransparency = 0.25
+	consoleHint.TextColor3 = Color3.fromRGB(255, 255, 255)
+	consoleHint.Font = Enum.Font.GothamBold
+	consoleHint.TextScaled = true
+	consoleHint.Visible = UserInputService.GamepadEnabled
+	Instance.new("UICorner", consoleHint).CornerRadius = UDim.new(0.25, 0)
+	consoleHint.Parent = screen
 	screen.Parent = gui
+	refreshShiftLockLabels()
 end)
 
 -- 1. Wall-jump --------------------------------------------------------------
