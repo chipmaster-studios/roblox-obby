@@ -29,6 +29,7 @@ These are defaults, not rules. The devs decide, and anyone can change this file.
 | `ServerScriptService/Companions.server.lua` | Companion characters. |
 | `ServerScriptService/Insider.server.lua` | "The Insider" game pass (ID 2116345524). |
 | `FLOOR2-DESIGN.md` | Floor 2 design doc. |
+| `RESEARCH-UI-PSYCHOLOGY.md` | UI and player-psychology research, with ideas to build. |
 | `tools/gen_floor2.py` | Generates the Floor 2 level list. |
 
 ## How we've been doing things
