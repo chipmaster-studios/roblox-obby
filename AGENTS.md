@@ -43,6 +43,16 @@ check with your dev (and the team) before going a different way.
 - Publishing and server restarts affect everyone, so give the team a heads-up.
 - Keep API keys, cookies and other secrets out of code and commits.
 
+## Live syncing with Rojo
+- `default.project.json` maps the repo's scripts into Studio. Install Rojo 7.7.x (the CLI from
+  github.com/rojo-rbx/rojo releases, then `rojo plugin install`). Run `rojo serve` in the repo,
+  then click Connect in Studio's Rojo plugin. Saved `.lua` files appear in Studio right away.
+- `git pull --rebase` before connecting. In a shared Team Create session, the last person to sync
+  a file wins, so say in chat before you connect.
+- Only the files listed in `default.project.json` are synced. Add a new script there too.
+  `Companions`, `ReferralSystem` and the `Workspace/` helpers aren't in it yet.
+- Rojo only changes Studio. You still publish from Studio (File → Publish).
+
 ## Building obstacles (current conventions)
 - Add new obstacles with `def(name, category, tier, defaults, footprint, build)` in
   `ObstacleLibrary.lua`. That keeps levels easy to lay out.

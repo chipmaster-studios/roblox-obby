@@ -1,0 +1,28 @@
+{
+  "name": "ChipmasterObby",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "ObstacleLibrary": { "$path": "ReplicatedStorage/ObstacleLibrary.lua" },
+      "Levels": { "$path": "ReplicatedStorage/Levels.lua" },
+      "Floor2Levels": { "$path": "ReplicatedStorage/Floor2Levels.lua" },
+      "Story": { "$path": "ReplicatedStorage/Story.lua" }
+    },
+    "ServerScriptService": {
+      "BuildLevel": { "$path": "ServerScriptService/BuildLevel.server.lua" },
+      "GameManager": { "$path": "ServerScriptService/GameManager.server.lua" },
+      "GiantMouth": { "$path": "ServerScriptService/GiantMouth.server.lua" },
+      "Floor2": { "$path": "ServerScriptService/Floor2.server.lua" },
+      "Insider": { "$path": "ServerScriptService/Insider.server.lua" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "ZoneEffects": { "$path": "StarterPlayer/StarterPlayerScripts/ZoneEffects.client.lua" },
+        "TrussFlick": { "$path": "StarterPlayer/StarterPlayerScripts/TrussFlick.client.lua" },
+        "TowerClient": { "$path": "StarterPlayer/StarterPlayerScripts/TowerClient.client.lua" },
+        "OwnerTools": { "$path": "StarterPlayer/StarterPlayerScripts/OwnerTools.client.lua" },
+        "Floor2Client": { "$path": "StarterPlayer/StarterPlayerScripts/Floor2Client.client.lua" }
+      }
+    }
+  }
+}
