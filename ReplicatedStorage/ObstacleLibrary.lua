@@ -174,16 +174,37 @@ def("wall_jump", "MOVEMENT", 2, { Width = 10, Timing = 1.2, Gap = 4, Safe = fals
 			Transparency = 1, CanCollide = false })
 		gate:SetAttribute("WallJumpKey", wallKey)
 		local passed = setmetatable({}, { __mode = "k" })
+		local crossing = setmetatable({}, { __mode = "k" })
+		local function returnToEntry(character)
+			local root = character:FindFirstChild("HumanoidRootPart")
+			if not root then return end
+			local target = at(o, start - 2, 3, 0)
+			task.spawn(function()
+				for _ = 1, 4 do
+					if not character.Parent or not root.Parent then return end
+					root.AssemblyLinearVelocity = Vector3.zero
+					character:PivotTo(target)
+					task.wait(0.15)
+				end
+			end)
+		end
 		gate.Touched:Connect(function(hit)
 			local character = charOf(hit)
 			local player = character and Players:GetPlayerFromCharacter(character)
-			if not player or (passed[character] and os.clock() - passed[character] < 1) then return end
-			if player:GetAttribute("WallJumpPass") == wallKey then
-				player:SetAttribute("WallJumpPass", nil)
-				passed[character] = os.clock()
-			else
-				hurt(character, p)
-			end
+			if not player or crossing[character] or (passed[character] and os.clock() - passed[character] < 1) then return end
+			crossing[character] = true
+			-- Give the server's wall-jump report time to arrive before deciding whether the
+			-- player cleared this wall. A failed check returns them to the approach safely.
+			task.delay(0.5, function()
+				crossing[character] = nil
+				if not character.Parent then return end
+				if player:GetAttribute("WallJumpPass") == wallKey then
+					player:SetAttribute("WallJumpPass", nil)
+					passed[character] = os.clock()
+				else
+					returnToEntry(character) -- never kill a player at the wall-jump gate
+				end
+			end)
 		end)
 
 		exitPad(m, o, 12 + depth, 0, w, p)
