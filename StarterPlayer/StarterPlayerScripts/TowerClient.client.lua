@@ -17,7 +17,7 @@ local wallJumpSuccess = ReplicatedStorage:WaitForChild("WallJumpSuccess", 30)
 
 local player = Players.LocalPlayer
 
--- Shift lock: Left Shift on keyboard, R3 on PlayStation/Xbox controllers,
+-- Shift lock: Left Shift on keyboard, X on Xbox (Square on PlayStation),
 -- and a large touch toggle on phones/tablets.
 local shiftLocked = false
 local RunService = game:GetService("RunService")
@@ -31,7 +31,7 @@ local function refreshShiftLockLabels()
 	end
 	if consoleHint then
 		consoleHint.Visible = UserInputService.GamepadEnabled
-		consoleHint.Text = shiftLocked and "R3  •  SHIFT LOCK ON" or "R3  •  SHIFT LOCK"
+		consoleHint.Text = shiftLocked and "X  •  SHIFT LOCK ON" or "X  •  SHIFT LOCK"
 	end
 end
 local function setShiftLock(on)
@@ -70,7 +70,7 @@ end
 player.CharacterAdded:Connect(hookShiftLockCharacter)
 if player.Character then task.spawn(hookShiftLockCharacter, player.Character) end
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == Enum.KeyCode.ButtonR3 then
+	if input.KeyCode == Enum.KeyCode.ButtonX then
 		setShiftLock(not shiftLocked)
 		return
 	end
