@@ -35,6 +35,7 @@ These are defaults, not rules. The devs decide, and anyone can change this file.
 | `FLOOR2-DESIGN.md` | Floor 2 design doc. |
 | `RESEARCH-UI-PSYCHOLOGY.md` | UI and player-psychology research, with ideas to build. |
 | `tools/gen_floor2.py` | Generates the Floor 2 level list. |
+| `OLLAMA-WORKFLOW.md` | Which tasks can go to local Ollama models, and how. `tools/ollama_gen.py` does bulk drafts into `out/` (git-ignored). |
 
 ## How we've been doing things
 None of this is fixed. It's how the game has been built so far, so follow it by default and
