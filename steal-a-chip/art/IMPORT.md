@@ -14,8 +14,8 @@
 | `rare.fbx` | `Rare` | Shell, Contacts, Inlay, Glow |
 | `epic.fbx` | `Epic` | Shell, Contacts, Inlay, Glow |
 | `legendary.fbx` | `Legendary` | Shell, Contacts, Inlay, Glow |
-| `server_rack_pedestal.fbx` | `Pedestal` | Shell, Trim, Glow |
-| `foundry_frame.fbx` | `FoundryFrame` | Shell, Trim, Glow |
+| `server_rack_pedestal.fbx` | `Pedestal` | Shell, Trim, Inlay, Glow, AmberLED, GreenLED |
+| `foundry_frame.fbx` | `FoundryFrame` | Shell, Trim, Inlay, Marking, Glow |
 
 [Roblox Creator Hub Importer guide](https://create.roblox.com/docs/studio/importer)
 
@@ -28,7 +28,8 @@ local key = "Common"
 local model = assert(game:GetService("Selection"):Get()[1], "Select the imported model")
 local shell = assert(model:FindFirstChild("Shell"), "Expected a Shell MeshPart")
 local fixture = key == "Pedestal" or key == "FoundryFrame"
-local origin = CFrame.new(shell.Position - Vector3.new(0, fixture and shell.Size.Y / 2 or 0, 0))
+local shellBottom = shell.Position.Y - shell.Size.Y / 2
+local origin = CFrame.new(shell.Position.X, shellBottom + (fixture and 0 or 0.22), shell.Position.Z)
 
 local function vec(v)
     return ("%.6f, %.6f, %.6f"):format(v.X, v.Y, v.Z)

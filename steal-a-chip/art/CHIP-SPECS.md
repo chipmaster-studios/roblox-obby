@@ -1,17 +1,19 @@
-# Steal a Chip art blueprints
+﻿# Steal a Chip art blueprints
 
-All four packages are original, unbranded designs. Dimensions are width × height × depth in studs and include contacts and core. The package origin is at the center of its 0.44-stud shell. Contacts sit 0.075 studs below center and the exposed core tops out 0.40 studs above center.
+Four original, unbranded packages share a shell-centered pivot. The shell bottom is 0.22 studs below that pivot. Dimensions include pins and core and are listed as width × height × depth.
 
-| Tier and design | Silhouette and finish | Pin layout | Core and glow | Envelope | Triangle budget / FBX |
-| --- | --- | --- | --- | --- | --- |
-| Common · **Cinder Relay** | Wide relay capsule with shallow 0.12-stud corner cuts and a slate steel shell. | Three short nickel contacts per side, six total. | Horizontal 0.90 × 0.44 amber-orange die `#FFAC61` in a dark bezel, with two thin matching traces. | 2.64 × 0.62 × 1.42 | <1,300 / 532 |
-| Rare · **Tide Prism** | Square blue-steel package with 0.24-stud corner cuts. | Four nickel contacts per side, eight total. | 0.72-stud square die rotated 45° into a cyan diamond `#59EBFF`, with paired cyan traces. | 2.44 × 0.62 × 1.92 | <1,300 / 620 |
-| Epic · **Vesper Shard** | Long, narrow violet gunmetal package with deep 0.34-stud corner cuts. | Four nickel contacts per long edge, eight total. | Lengthwise 0.74 × 1.02 violet die `#C88AFF`, with matching traces at the short ends. | 2.18 × 0.62 × 2.38 | <1,300 / 620 |
-| Legendary · **Solstice Crown** | Broad, clipped bronze square with 0.33-stud corner cuts and gold contacts on all sides. | Five contacts per side and three per end, sixteen total. | 0.98-stud square die rotated 45° into a gold diamond `#FFD364`, with matching gold traces. | 2.82 × 0.62 × 2.82 | <1,300 / 972 |
+| Tier and design | Silhouette and finish | Contacts | Envelope (studs) | FBX tris |
+| --- | --- | ---: | --- | ---: |
+| Common · **Cinder Relay** | Compact slate-grey rectangle with a shallow bezel and flat, cool-grey core | 4 | 2.22 × 0.53 × 1.16 | 356 |
+| Rare · **Tide Prism** | Teal body with five raised cooling fins and a cyan light beneath the sink | 8 | 2.50 × 0.94 × 1.64 | 752 |
+| Epic · **Vesper Shard** | Broad purple package with a raised core, violet emissive ring and edge traces | 20 | 2.78 × 0.82 × 2.64 | 1,544 |
+| Legendary · **Solstice Crown** | Stepped gold heat spreader, four chrome-capped prongs, chrome trim and the brightest warm-white core | 28 | 3.20 × 1.16 × 3.04 | 2,224 |
 
-For all four chips, the side contacts extend 0.26 studs past the nominal shell edge. The black inlay extends 0.12 studs beyond each edge of the die. The Part models use the same package proportions and glow palette.
+| Fixture | Blueprint | Envelope (studs) | FBX tris |
+| --- | --- | --- | ---: |
+| Server rack pedestal | Four drive bays, side vents, cyan/amber/green status LEDs and a chip tray at 2.70 studs | 4.65 × 2.74 × 4.65 | 1,716 |
+| Foundry frame | Steel gantry with a suspended press head, bundled cables, painted yellow stripes and amber light strips | 2.63 × 7.15 × 8.02 | 1,936 |
 
-| Fixture | Blueprint | FBX triangles |
-| --- | --- | --- |
-| Server rack pedestal | 5.5 × 0.33 × 5.5 graphite chassis, inset steel deck, paired cyan status rails and steel vent teeth. Origin at floor center. | 616 |
-| Foundry frame | 2.34 × 7.15 × 8.10 steel conveyor gantry with broad feet, an overhead header, warm vertical lights and twin header strips. Origin at floor center. | 484 |
+The fixture pivots are at floor center. The anchored Roblox Part stand-ins use the same tray height, silhouettes and glow palette. The gantry accents are decorative.
+
+The Blender generator applies machined bevels and bakes transforms before exporting triangulated, material-separated FBXs at one Blender unit per stud, with Y up and −Z forward. Previews use Cycles at 1024 × 1024 with a 128-sample cap, denoising, soft studio lighting and compositor fog glow. Each FBX has a matching preview in [renders](renders/), alongside [the four-chip lineup](renders/lineup.png).

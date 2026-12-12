@@ -46,19 +46,24 @@ function World.sign(parent, name, position, title, color)
 end
 
 local chipStyles = {
-	Common = { Name = "Cinder Relay", Width = 2.12, Depth = 1.42, Cut = 0.12, Pins = 3,
-		Core = Vector2.new(0.90, 0.44), Angle = 0, Shell = Color3.fromHex("334652"), Glow = Color3.fromHex("FFAC61") },
-	Rare = { Name = "Tide Prism", Width = 1.92, Depth = 1.92, Cut = 0.24, Pins = 4,
-		Core = Vector2.new(0.72, 0.72), Angle = 45, Shell = Color3.fromHex("234852"), Glow = Color3.fromHex("59EBFF") },
-	Epic = { Name = "Vesper Shard", Width = 1.66, Depth = 2.38, Cut = 0.34, Pins = 4,
-		Core = Vector2.new(0.74, 1.02), Angle = 0, Shell = Color3.fromHex("403352"), Glow = Color3.fromHex("C88AFF") },
-	Legendary = { Name = "Solstice Crown", Width = 2.30, Depth = 2.30, Cut = 0.33, Pins = 5,
-		Core = Vector2.new(0.98, 0.98), Angle = 45, Shell = Color3.fromHex("4C3926"), Glow = Color3.fromHex("FFD364") },
+	Common = { Name = "Cinder Relay", Width = 1.70, Depth = 1.16, Cut = 0.10, Pins = 2, EndPins = 0,
+		Shell = Color3.fromHex("566574"), Glow = Color3.fromHex("A9C8DA"), Light = 0 },
+	Rare = { Name = "Tide Prism", Width = 1.98, Depth = 1.64, Cut = 0.16, Pins = 4, EndPins = 0,
+		Shell = Color3.fromHex("15858D"), Glow = Color3.fromHex("41E5F4"), Light = 0.35 },
+	Epic = { Name = "Vesper Shard", Width = 2.26, Depth = 2.12, Cut = 0.27, Pins = 5, EndPins = 5,
+		Shell = Color3.fromHex("7942C1"), Glow = Color3.fromHex("C55DFF"), Light = 0.8 },
+	Legendary = { Name = "Solstice Crown", Width = 2.68, Depth = 2.52, Cut = 0.32, Pins = 7, EndPins = 7,
+		Shell = Color3.fromHex("F7BD49"), Glow = Color3.fromHex("FFE2A0"), Light = 1.5 },
 }
 
 local rackGlow = Color3.fromHex("58DCF1")
 local rackShell = Color3.fromHex("263443")
-local rackTrim = Color3.fromHex("526677")
+local rackTrim = Color3.fromHex("687F92")
+local rackAmber = Color3.fromHex("FFCA61")
+local rackGreen = Color3.fromHex("73FFA1")
+local trayTop = 2.70
+local neon = Enum.Material.Neon
+local emissive = { Glow = true, AmberLED = true, GreenLED = true }
 local meshSkins = {}
 
 local function lightingEffect(class, name, properties)
@@ -93,12 +98,22 @@ end
 local function skinPalette(key)
 	local style = chipStyles[key]
 	if style then
-		local contacts = if key == "Legendary" then Color3.fromHex("DFAD70") else Color3.fromHex("B0A695")
-		return { Shell = style.Shell, Contacts = contacts, Inlay = Color3.fromHex("101A26"), Glow = style.Glow }
+		return {
+			Shell = style.Shell, Contacts = Color3.fromHex("D3E2EB"),
+			Inlay = Color3.fromHex("172134"), Glow = style.Glow,
+		}
 	end
-	return { Shell = rackShell, Trim = rackTrim, Glow = if key == "Pedestal" then rackGlow else amber }
+	if key == "Pedestal" then
+		return {
+			Shell = rackShell, Trim = rackTrim, Glow = rackGlow, Inlay = Color3.fromHex("101921"),
+			AmberLED = rackAmber, GreenLED = rackGreen,
+		}
+	end
+	return {
+		Shell = rackShell, Trim = Color3.fromHex("78909F"), Glow = Color3.fromHex("FFC35A"),
+		Inlay = Color3.fromHex("17202B"), Marking = Color3.fromHex("F8BE41"),
+	}
 end
-
 -- Resolve optional geometry once, before the gameplay handlers begin. Chip creation never yields.
 local function loadMeshSkins()
 	for key, entry in pairs(Config.MeshIds) do
@@ -115,7 +130,9 @@ local function loadMeshSkins()
 				mesh.CanCollide = false
 				mesh.CanTouch = false
 				mesh.CanQuery = false
-				mesh.Material = if materialName == "Glow" then Enum.Material.Neon else Enum.Material.Metal
+				mesh.Material = if emissive[materialName] and key ~= "Common" then neon
+					elseif materialName == "Marking" or materialName == "Glow" then Enum.Material.SmoothPlastic
+					else Enum.Material.Metal
 				mesh.Color = palette[materialName]
 				if spec.Size then
 					mesh.Size = spec.Size
@@ -177,23 +194,56 @@ local function chipParts(model, key, style)
 			block(model, "Contact", Vector3.new(0.33, 0.105, 0.125),
 				CFrame.new(side * (w / 2 + 0.095), -0.075, z), colors.Contacts)
 		end
-		if key == "Legendary" then
-			for pin = -1, 1 do
-				block(model, "End Contact", Vector3.new(0.125, 0.105, 0.33),
-					CFrame.new(pin * 0.45, -0.075, side * (d / 2 + 0.095)), colors.Contacts)
-			end
+		for pin = 0, style.EndPins - 1 do
+			local x = (pin / (style.EndPins - 1) - 0.5) * (w - 2 * cut - 0.12)
+			block(model, "End Contact", Vector3.new(0.125, 0.105, 0.33),
+				CFrame.new(x, -0.075, side * (d / 2 + 0.095)), colors.Contacts)
 		end
-		block(model, "Trace", Vector3.new(w * 0.40, 0.045, 0.065),
-			CFrame.new(0, 0.235, side * (d / 2 - 0.13)), colors.Glow, Enum.Material.Neon)
 	end
-	local turn = CFrame.Angles(0, math.rad(style.Angle), 0)
-	local core = style.Core
-	block(model, "Core Bezel", Vector3.new(core.X + 0.24, 0.12, core.Y + 0.24),
-		CFrame.new(0, 0.25, 0) * turn, colors.Inlay)
-	block(model, "Core", Vector3.new(core.X, 0.12, core.Y), CFrame.new(0, 0.34, 0) * turn,
-		colors.Glow, Enum.Material.Neon)
-end
 
+	if key == "Common" then
+		block(model, "Flat Bezel", Vector3.new(1.10, 0.07, 0.67), CFrame.new(0, 0.245, 0), colors.Inlay)
+		block(model, "Flat Core", Vector3.new(0.64, 0.035, 0.32), CFrame.new(0, 0.29, 0), colors.Glow)
+	elseif key == "Rare" then
+		block(model, "Sink Base", Vector3.new(1.48, 0.15, 1.16), CFrame.new(0, 0.285, 0), colors.Inlay)
+		block(model, "Sink Light", Vector3.new(1.36, 0.06, 0.96), CFrame.new(0, 0.375, 0), colors.Glow, neon)
+		for i = -2, 2 do
+			local height = 0.32 - math.abs(i) * 0.045
+			block(model, "Sink Fin", Vector3.new(0.14, height, 1.05),
+				CFrame.new(i * 0.27, 0.395 + height / 2, 0), colors.Shell)
+		end
+	elseif key == "Epic" then
+		local disk = block(model, "Core Bezel", Vector3.new(0.19, 1.65, 1.65),
+			CFrame.new(0, 0.30, 0) * CFrame.Angles(0, 0, math.pi / 2), colors.Inlay)
+		disk.Shape = Enum.PartType.Cylinder
+		for i = 0, 11 do
+			local angle = i * math.pi / 6
+			block(model, "Core Ring", Vector3.new(0.14, 0.07, 0.38),
+				CFrame.Angles(0, angle, 0) * CFrame.new(0.68, 0.43, 0), colors.Glow, neon)
+		end
+		local core = block(model, "Raised Core", Vector3.new(0.16, 0.99, 0.99),
+			CFrame.new(0, 0.48, 0) * CFrame.Angles(0, 0, math.pi / 2), colors.Shell)
+		core.Shape = Enum.PartType.Cylinder
+		block(model, "Core Light", Vector3.new(0.36, 0.04, 0.36),
+			CFrame.new(0, 0.575, 0) * CFrame.Angles(0, math.pi / 4, 0), colors.Glow, neon)
+	else
+		block(model, "Chrome Trim", Vector3.new(2.28, 0.09, 2.12), CFrame.new(0, 0.255, 0), colors.Contacts)
+		block(model, "Gold Step", Vector3.new(1.92, 0.21, 1.76), CFrame.new(0, 0.385, 0), colors.Shell)
+		block(model, "Chrome Step", Vector3.new(1.50, 0.17, 1.44), CFrame.new(0, 0.55, 0), colors.Contacts)
+		block(model, "Core Seat", Vector3.new(1.16, 0.18, 1.16), CFrame.new(0, 0.65, 0), colors.Inlay)
+		block(model, "Crown Core", Vector3.new(0.91, 0.09, 0.91), CFrame.new(0, 0.75, 0), colors.Glow, neon)
+		for x = -1, 1, 2 do
+			for z = -1, 1, 2 do
+				local prong = CFrame.new(x * 0.78, 0.60, z * 0.72) * CFrame.Angles(0, math.pi / 4, 0)
+				block(model, "Crown Prong", Vector3.new(0.31, 0.48, 0.39), prong, colors.Shell)
+				block(model, "Prong Cap", Vector3.new(0.20, 0.14, 0.27),
+					prong * CFrame.new(0, 0.27, 0), colors.Contacts)
+			end
+			block(model, "Crown Rail", Vector3.new(0.065, 0.055, 1.30),
+				CFrame.new(x * 1.06, 0.312, 0), colors.Glow, neon)
+		end
+	end
+end
 function World.chip(parent, cf, rarity)
 	local style = chipStyles[rarity.Name]
 	local model = Instance.new("Model")
@@ -204,11 +254,13 @@ function World.chip(parent, cf, rarity)
 	if not placeSkin(model, rarity.Name, CFrame.identity) then
 		chipParts(model, rarity.Name, style)
 	end
-	local light = Instance.new("PointLight")
-	light.Color = style.Glow
-	light.Range = 5
-	light.Brightness = if rarity.Name == "Legendary" then 0.95 else 0.45
-	light.Parent = anchor
+	if style.Light > 0 then
+		local light = Instance.new("PointLight")
+		light.Color = style.Glow
+		light.Range = if rarity.Name == "Legendary" then 7 else 5
+		light.Brightness = style.Light
+		light.Parent = anchor
+	end
 	model:PivotTo(cf)
 	model.Parent = parent
 	return model
@@ -218,14 +270,32 @@ local function pedestal(parent, cf)
 	if placeSkin(parent, "Pedestal", cf) then
 		return
 	end
-	block(parent, "Rack Chassis", Vector3.new(5.5, 0.18, 5.5), cf * CFrame.new(0, 0.09, 0), rackShell)
-	block(parent, "Rack Deck", Vector3.new(3.65, 0.16, 3.65), cf * CFrame.new(0, 0.25, 0), rackTrim)
+	local colors = skinPalette("Pedestal")
+	block(parent, "Rack Foot", Vector3.new(4.65, 0.18, 4.65), cf * CFrame.new(0, 0.09, 0), colors.Shell)
+	block(parent, "Rack Chassis", Vector3.new(3.75, 2.34, 3.45), cf * CFrame.new(0, 1.28, 0), colors.Shell)
+	block(parent, "Rack Cap", Vector3.new(4.04, 0.18, 3.84), cf * CFrame.new(0, 2.47, 0), colors.Trim)
+	block(parent, "Display Tray", Vector3.new(3.59, 0.14, 3.41),
+		cf * CFrame.new(0, trayTop - 0.07, 0), colors.Inlay)
+	block(parent, "Bay Recess", Vector3.new(3.48, 1.96, 0.13),
+		cf * CFrame.new(0, 1.28, -1.732), colors.Inlay)
 	for side = -1, 1, 2 do
-		block(parent, "Rack Status Rail", Vector3.new(0.11, 0.055, 4.85),
-			cf * CFrame.new(side * 2.43, 0.185, 0), rackGlow, Enum.Material.Neon)
-		for i = -2, 2 do
-			block(parent, "Rack Vent", Vector3.new(0.16, 0.055, 0.44),
-				cf * CFrame.new(side * 2.07, 0.181, i * 0.65), rackTrim)
+		block(parent, "Tray Rail", Vector3.new(0.16, 0.10, 3.16),
+			cf * CFrame.new(side * 1.72, 2.69, 0), colors.Glow, neon)
+		for i = 0, 4 do
+			block(parent, "Rack Vent", Vector3.new(0.065, 0.095, 1.65),
+				cf * CFrame.new(side * 1.88, 0.64 + i * 0.26, 0.25), colors.Inlay)
+		end
+	end
+	local leds = { colors.Glow, colors.AmberLED, colors.GreenLED }
+	for i = 0, 3 do
+		local y = 0.60 + i * 0.45
+		block(parent, "Drive Bay", Vector3.new(2.88, 0.34, 0.20),
+			cf * CFrame.new(0, y, -1.84), colors.Trim)
+		block(parent, "Drive Slot", Vector3.new(1.72, 0.12, 0.055),
+			cf * CFrame.new(-0.22, y, -1.95), colors.Inlay)
+		for index, color in ipairs(leds) do
+			block(parent, "Status LED", Vector3.new(0.105, 0.075, 0.065),
+				cf * CFrame.new(0.79 + (index - 1) * 0.20, y, -1.95), color, neon)
 		end
 	end
 end
@@ -234,20 +304,41 @@ local function foundryFrame(parent, cf)
 	if placeSkin(parent, "FoundryFrame", cf) then
 		return
 	end
-	block(parent, "Gantry Header", Vector3.new(2.2, 0.7, 8), cf * CFrame.new(0, 6.8, 0), rackShell)
+	local colors = skinPalette("FoundryFrame")
+	block(parent, "Gantry Header", Vector3.new(2.40, 0.78, 8), cf * CFrame.new(0, 6.76, 0), colors.Shell)
+	block(parent, "Press Carrier", Vector3.new(1.64, 0.60, 2.25), cf * CFrame.new(0, 6.16, 0), colors.Shell)
+	block(parent, "Press Ram", Vector3.new(0.90, 0.51, 1.10), cf * CFrame.new(0, 5.66, 0), colors.Trim)
+	block(parent, "Press Head", Vector3.new(1.68, 0.34, 2.03), cf * CFrame.new(0, 5.30, 0), colors.Trim)
 	for side = -1, 1, 2 do
 		local z = side * 3.45
-		block(parent, "Gantry Column", Vector3.new(1.25, 6.65, 0.8), cf * CFrame.new(0, 3.325, z), rackShell)
-		block(parent, "Gantry Foot", Vector3.new(1.85, 0.28, 1.2), cf * CFrame.new(0, 0.14, z), rackTrim)
-		block(parent, "Column Trim", Vector3.new(0.72, 4.7, 0.16),
-			cf * CFrame.new(0, 3.45, z - side * 0.43), rackTrim)
-		block(parent, "Column Light", Vector3.new(0.20, 4.1, 0.12),
-			cf * CFrame.new(0, 3.45, z - side * 0.53), amber, Enum.Material.Neon)
-		block(parent, "Header Light", Vector3.new(0.14, 0.14, 5.5),
-			cf * CFrame.new(side * 1.1, 6.8, 0), amber, Enum.Material.Neon)
+		block(parent, "Gantry Column", Vector3.new(1.40, 6.65, 0.82),
+			cf * CFrame.new(0, 3.325, z), colors.Shell)
+		block(parent, "Gantry Foot", Vector3.new(2.05, 0.32, 1.12), cf * CFrame.new(0, 0.16, z), colors.Shell)
+		block(parent, "Column Light", Vector3.new(0.16, 3.90, 0.08),
+			cf * CFrame.new(0, 3.60, z - side * 0.54), colors.Glow, neon)
+		block(parent, "Header Light", Vector3.new(0.12, 0.12, 5.85),
+			cf * CFrame.new(side * 1.20, 6.88, 0), colors.Glow, neon)
+		block(parent, "Press Light", Vector3.new(0.065, 0.09, 1.42),
+			cf * CFrame.new(side * 0.85, 5.31, 0), colors.Glow, neon)
+		for i = 0, 2 do
+			local y = 6.54 + i * 0.12
+			local cableZ = z + side * (0.03 + i * 0.09)
+			block(parent, "Header Cable", Vector3.new(0.11, 0.072, 7.34),
+				cf * CFrame.new(side * 1.24, y, 0), colors.Inlay)
+			block(parent, "Column Cable", Vector3.new(0.12, y - 1.35, 0.072),
+				cf * CFrame.new(side * 0.76, (y + 1.35) / 2, cableZ), colors.Inlay)
+			block(parent, "Cable Bend", Vector3.new(0.64, 0.072, 0.072),
+				cf * CFrame.new(side * 0.99, y, cableZ), colors.Inlay)
+		end
+		block(parent, "Marking Plate", Vector3.new(0.08, 0.60, 0.76),
+			cf * CFrame.new(side * 0.72, 1.02, z), colors.Inlay)
+		for i = -1, 1 do
+			block(parent, "Safety Stripe", Vector3.new(0.018, 0.49, 0.112),
+				cf * CFrame.new(side * 0.766, 1.02, z + i * 0.21) * CFrame.Angles(math.rad(30), 0, 0),
+				colors.Marking)
+		end
 	end
 end
-
 function World.build()
 	lightFoundry()
 	loadMeshSkins()
@@ -352,8 +443,9 @@ function World.build()
 		for slot = 1, Config.Slots do
 			local sx = ((slot - 1) % 4 - 1.5) * 7
 			local sz = slot <= 4 and -1 or 7
+			-- The placement code adds 0.38 studs from the slot center to the chip pivot.
 			pads[slot] = part(folder, "Chip Slot " .. slot, Vector3.new(5.5, 0.18, 5.5),
-				origin * CFrame.new(sx, 1.09, sz), dark, false)
+				origin * CFrame.new(sx, 1 + trayTop - 0.16, sz), dark, false)
 			pads[slot].Transparency = 1
 			pads[slot].CanQuery = false
 			pedestal(folder, origin * CFrame.new(sx, 1, sz))
