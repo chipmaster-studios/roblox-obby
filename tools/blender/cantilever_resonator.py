@@ -196,8 +196,31 @@ for ob in (wall, beam):
     ob.select_set(True)
 bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
 
+
+# ---- split neon faces into their own objects so Roblox can make them Neon ----
+import bmesh as _bm
+def split_material(objs, mat_name, suffix="_Neon"):
+    made = []
+    for ob in list(objs):
+        names = [m.name if m else "" for m in ob.data.materials]
+        if mat_name not in names:
+            continue
+        idx = names.index(mat_name)
+        cp = ob.copy(); cp.data = ob.data.copy(); cp.name = ob.name + suffix
+        for c in ob.users_collection:
+            c.objects.link(cp)
+        for target, keep_neon in ((ob, False), (cp, True)):
+            b = _bm.new(); b.from_mesh(target.data)
+            kill = [f for f in b.faces if (f.material_index == idx) != keep_neon]
+            _bm.ops.delete(b, geom=kill, context='FACES')
+            b.to_mesh(target.data); b.free(); target.data.update()
+        made.append(cp)
+    return made
+
+neon = split_material([wall, beam], 'WarningNeon')
+
 # tri counts
-for ob in (wall, beam):
+for ob in [wall, beam] + neon:
     me = ob.data
     tris = sum(len(p.vertices) - 2 for p in me.polygons)
     print(f"TRIS {ob.name}: {tris}  pivot={tuple(round(v,3) for v in ob.location)}")
@@ -206,6 +229,7 @@ for ob in (wall, beam):
 # ---------------- export ----------------
 bpy.ops.object.select_all(action='DESELECT')
 wall.select_set(True); beam.select_set(True)
+for ob in neon: ob.select_set(True)
 bpy.ops.export_scene.fbx(filepath=FBX, use_selection=True, object_types={'MESH'},
                          axis_forward='-Z', axis_up='Y', global_scale=1.0,
                          apply_unit_scale=True, apply_scale_options='FBX_SCALE_UNITS',

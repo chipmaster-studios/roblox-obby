@@ -124,6 +124,29 @@ for o in scn.objects:
 bpy.context.view_layer.objects.active = scn.objects["Deck_1"]
 bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
 
+
+# ---- split neon faces into their own objects so Roblox can make them Neon ----
+import bmesh as _bm
+def split_material(objs, mat_name, suffix="_Neon"):
+    made = []
+    for ob in list(objs):
+        names = [m.name if m else "" for m in ob.data.materials]
+        if mat_name not in names:
+            continue
+        idx = names.index(mat_name)
+        cp = ob.copy(); cp.data = ob.data.copy(); cp.name = ob.name + suffix
+        for c in ob.users_collection:
+            c.objects.link(cp)
+        for target, keep_neon in ((ob, False), (cp, True)):
+            b = _bm.new(); b.from_mesh(target.data)
+            kill = [f for f in b.faces if (f.material_index == idx) != keep_neon]
+            _bm.ops.delete(b, geom=kill, context='FACES')
+            b.to_mesh(target.data); b.free(); target.data.update()
+        made.append(cp)
+    return made
+
+split_material([o for o in scn.objects if o.type == 'MESH'], 'WarningNeon')
+
 total = 0
 for o in sorted(scn.objects, key=lambda o: o.name):
     o.data.calc_loop_triangles()
