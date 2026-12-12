@@ -1,0 +1,4 @@
+Write an original, PG, first-person "Am I the jerk?" story, 110-130 words, about a
+misunderstanding with a sibling or roommate. Start with a strong hook sentence. End with
+"Am I the jerk for ...?" No real names, brands, or real people. Do not copy any existing post.
+Output only the story text.
