@@ -726,25 +726,67 @@ local function pendulum(m, pivotCF, armLength, swingDir, platSize, color)
 	local plat = P(m, { Name = "PendulumPlatform", Size = platSize, CFrame = pivotCF * CFrame.new(0, -armLength - 0.5, 0),
 		Color = color, Material = Enum.Material.Metal })
 	local pivotPos = pivotCF.Position
+	local rotation = pivotCF.Rotation
+	local armRotation = CFrame.Angles(math.rad(90), 0, 0)
+	local previousPos
 	local function update(theta, dt)
 		local offset = swingDir * (math.sin(theta) * armLength) - Vector3.new(0, math.cos(theta) * armLength + 0.5, 0)
 		local newPos = pivotPos + offset
-		local old = plat.Position
-		plat.CFrame = CFrame.new(newPos) * pivotCF.Rotation -- stays level
-		plat.AssemblyLinearVelocity = (newPos - old) / math.max(dt, 1 / 240) -- carry the rider
-		arm.CFrame = CFrame.lookAt(pivotPos + offset / 2, pivotPos + offset) * CFrame.Angles(math.rad(90), 0, 0)
+		plat.CFrame = CFrame.new(newPos) * rotation -- stays level
+		plat.AssemblyLinearVelocity = dt > 0 and previousPos
+			and (newPos - previousPos) / math.max(dt, 1 / 240) or Vector3.zero
+		previousPos = newPos
+		arm.CFrame = CFrame.lookAt(pivotPos + offset / 2, newPos) * armRotation
 	end
 	return update, plat, light
 end
 
-local function running(m, fn)
-	task.spawn(function()
-		while m.Parent == nil do task.wait(0.2) end
-		while m.Parent do
-			local dt = RunService.Heartbeat:Wait()
-			fn(serverTime(), dt)
+local function proximityCheck(origin)
+	local nextCheck, nearby = 0, false
+	return function(now)
+		if now >= nextCheck then
+			nextCheck = now + 0.25
+			nearby = false
+			for _, player in ipairs(Players:GetPlayers()) do
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if root and (root.Position - origin).Magnitude <= 150 then
+					nearby = true
+					break
+				end
+			end
 		end
-	end)
+		return nearby
+	end
+end
+
+-- Opt in with an origin when the update can resume directly at the current phase.
+local function running(m, fn, origin)
+	local isNearby = origin and proximityCheck(origin)
+	local heartbeat
+	local function updateConnection()
+		if m:IsDescendantOf(workspace) then
+			if heartbeat then return end
+			local updatedLastFrame = false
+			heartbeat = RunService.Heartbeat:Connect(function(dt)
+				if not m:IsDescendantOf(workspace) then
+					updateConnection()
+					return
+				end
+				local t = serverTime()
+				if isNearby and not isNearby(t) then
+					updatedLastFrame = false
+					return
+				end
+				fn(t, (not isNearby or updatedLastFrame) and dt or 0)
+				updatedLastFrame = true
+			end)
+		elseif heartbeat then
+			heartbeat:Disconnect()
+			heartbeat = nil
+		end
+	end
+	m.AncestryChanged:Connect(updateConnection)
+	updateConnection()
 end
 
 -- Mesh skins: Blender models imported into ServerStorage.Models (see tools/blender/). A skin is
@@ -804,21 +846,27 @@ def("pendulum_chain", "TIMING", 4,
 		local L = p.ArmLength
 		local amp = math.rad(p.Safe and 22 or p.Amplitude)
 		local items = {}
+		local orbOffset = CFrame.new(0, -1, 0)
 		for i = 1, n do
 			local update, plat = pendulum(m, at(o, 15 + 11 * (i - 1), L + 0.5, 0), L, o.LookVector, Vector3.new(w, 1, 4), p.Color)
 			local orb = P(m, { Name = "CrestOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(1, 1, 1),
-				CFrame = plat.CFrame * CFrame.new(0, -1, 0), Color = Color3.fromRGB(255, 220, 40),
+				CFrame = plat.CFrame * orbOffset, Color = Color3.fromRGB(255, 220, 40),
 				Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
-			table.insert(items, { update = update, plat = plat, orb = orb, lag = (i - 1) * p.PhaseOffset })
+			table.insert(items, { update = update, plat = plat, orb = orb, lag = (i - 1) * p.PhaseOffset,
+				transparency = orb.Transparency })
 		end
 		running(m, function(t, dt)
 			for _, it in ipairs(items) do
 				local s = math.sin(2 * math.pi * (t - it.lag) / p.Period)
 				it.update(amp * s, dt)
-				it.orb.CFrame = it.plat.CFrame * CFrame.new(0, -1, 0)
-				it.orb.Transparency = 0.8 - 0.8 * math.abs(s) -- bright at a crest
+				it.orb.CFrame = it.plat.CFrame * orbOffset
+				local transparency = 0.8 - 0.8 * math.abs(s) -- bright at a crest
+				if math.abs(transparency - it.transparency) > 0.02 then
+					it.orb.Transparency = transparency
+					it.transparency = transparency
+				end
 			end
-		end)
+		end, o.Position)
 	end)
 
 -- pendulum_drift: two 4-wide pendulums swinging SIDEWAYS, periods 2.0 s and 2.5 s (they line up
@@ -834,17 +882,21 @@ def("pendulum_drift", "TIMING", 5,
 		local GREY, GREEN = Color3.fromRGB(130, 130, 140), Color3.fromRGB(60, 255, 90)
 		local upA, platA = pendulum(m, at(o, 11, L + 0.5, 0), L, o.RightVector, Vector3.new(pw, 1, 4), GREY)
 		local upB, platB = pendulum(m, at(o, 18, L + 0.5, 0), L, o.RightVector, Vector3.new(pw, 1, 4), GREY)
+		local aligned = false
 		running(m, function(t, dt)
 			upA(amp * math.sin(2 * math.pi * t / p.PeriodA), dt)
 			upB(amp * math.sin(2 * math.pi * t / p.PeriodB), dt)
 			-- phase difference in seconds (phase fraction gap x the mean period)
 			local d = math.abs((t / p.PeriodA) % 1 - (t / p.PeriodB) % 1)
 			d = math.min(d, 1 - d) * (p.PeriodA + p.PeriodB) / 2
-			local c = (d < 0.2) and GREEN or GREY
-			platA.Color, platB.Color = c, c
-			platA.Material = (d < 0.2) and Enum.Material.Neon or Enum.Material.Metal
-			platB.Material = platA.Material
-		end)
+			if (d < 0.2) ~= aligned then
+				aligned = d < 0.2
+				local color = aligned and GREEN or GREY
+				local material = aligned and Enum.Material.Neon or Enum.Material.Metal
+				platA.Color, platB.Color = color, color
+				platA.Material, platB.Material = material, material
+			end
+		end, o.Position)
 	end)
 
 -- drift has no safe teaching mode (spec: TeachSafe false)
@@ -1189,14 +1241,17 @@ local function cantileverMode(s)
 	return shape / tip, slope / tip
 end
 
-local function moveBridgePart(part, cf, dt)
-	local old = part.CFrame
-	part.CFrame = cf
+local function moveBridgePart(seg, cf, dt)
+	local part, old = seg.deck, seg.previousCF
 	if dt > 0 then
 		local axis, angle = (cf.Rotation * old.Rotation:Inverse()):ToAxisAngle()
 		part.AssemblyLinearVelocity = (cf.Position - old.Position) / dt
 		part.AssemblyAngularVelocity = angle > 0 and axis * (angle / dt) or Vector3.zero
+	else
+		part.AssemblyLinearVelocity = Vector3.zero
+		part.AssemblyAngularVelocity = Vector3.zero
 	end
+	seg.previousCF = cf
 end
 
 -- galloping_bridge: an entry-clamped deck with quarter-cycle torsion and flexible hangers.
@@ -1226,30 +1281,38 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 		local hangerAmplitude = math.clamp(p.HangerAmplitude, 0, 0.5)
 		local segLen, hangerLen = span / n, 3
 		local hangerColor = Color3.fromRGB(115, 140, 155)
+		local deckOffset = CFrame.new(0, -0.5, 0)
+		local parts, cframes = table.create(n * 9 + 6), table.create(n * 9 + 6)
+		local function addMovingPart(part)
+			table.insert(parts, part)
+			return #parts
+		end
 		local segs = {}
 		for i = 1, n do
 			local s = (i - 0.5) / n
 			local home = at(o, 6 + s * span, 0, 0)
 			local shape, slope = cantileverMode(s)
 			local deck = P(m, { Name = "BridgeDeck", Size = Vector3.new(dw, 1, segLen + 0.16),
-				CFrame = home * CFrame.new(0, -0.5, 0),
+				CFrame = home * deckOffset,
 				Color = Color3.fromRGB(110, 90, 70), Material = Enum.Material.WoodPlanks })
-			local seg = { deck = deck, home = home, s = s, shape = shape, slope = slope, trim = {}, hangers = {} }
+			local seg = { deck = deck, index = addMovingPart(deck), home = home, s = s, shape = shape, slope = slope,
+				trim = {}, hangers = {} }
 			table.insert(segs, seg)
 			for _, side in ipairs({ -1, 1 }) do
 				local offset = CFrame.new(side * (dw / 2 - 0.15), 0.15, 0)
 				local strip = P(m, { Name = "EdgeStrip", Size = Vector3.new(0.3, 0.3, segLen),
 					CFrame = home * offset, Color = p.EdgeColor, Material = Enum.Material.Neon,
 					CanCollide = false, CanTouch = false })
-				table.insert(seg.trim, { part = strip, offset = offset })
+				table.insert(seg.trim, { index = addMovingPart(strip), offset = offset })
+				local mount = CFrame.new(side * (edgeRadius - 0.1), -0.35, 0)
 				for j = 1, 3 do
 					local depth = (j - 0.5) * hangerLen / 3
 					local hShape, hSlope = cantileverMode(depth / hangerLen)
-					local mount = CFrame.new(side * (edgeRadius - 0.1), -0.35, 0)
+					local hangerMount = mount * CFrame.new(0, -depth, 0)
 					local part = P(m, { Name = "BridgeHanger", Size = Vector3.new(0.22, hangerLen / 3 + 0.05, 0.22),
-						CFrame = home * mount * CFrame.new(0, -depth, 0), Color = hangerColor,
+						CFrame = home * hangerMount, Color = hangerColor,
 						CanCollide = false, CanTouch = false })
-					table.insert(seg.hangers, { part = part, mount = mount, depth = depth, shape = hShape,
+					table.insert(seg.hangers, { index = addMovingPart(part), mount = hangerMount, shape = hShape,
 						slope = hSlope, phase = i * 0.6 + side * 0.35 })
 				end
 			end
@@ -1266,6 +1329,8 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 		local halfPeriod = math.max(p.PendulumPeriod, 3.4) / 2
 		local swingArc = math.rad(math.clamp(p.PendulumSwingDegrees, 30, 45) * (p.Safe and 0.9 or 1))
 		local armLen = math.max(7, (edgeRadius + 1.4) / math.sin(swingArc))
+		local armOffset = CFrame.new(0, -armLen / 2, 0)
+		local bobOffset = CFrame.new(0, -armLen, 0)
 		local amber = Color3.fromRGB(255, 180, 45)
 		local pendulums = {}
 		local overlap = OverlapParams.new()
@@ -1277,10 +1342,11 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 				CFrame = pivot, Color = hangerColor, CanCollide = false, CanTouch = false })
 			local bob = P(m, { Name = "PendulumBob", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8),
 				CFrame = pivot, Color = amber, Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
-			table.insert(pendulums, { pivot = pivot, arm = arm, bob = bob, delay = (i - 1) * halfPeriod / 3 })
+			table.insert(pendulums, { pivot = pivot, armIndex = addMovingPart(arm), bobIndex = addMovingPart(bob),
+				bob = bob, color = amber, delay = (i - 1) * halfPeriod / 3 })
 		end
 
-		local function updateBridge(t, dt)
+		local function updateBridge(t, dt, inWorkspace)
 			local phase = t * deckRate
 			local lift = bend * math.sin(phase)
 			local roll = twist * math.cos(phase)
@@ -1288,15 +1354,14 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 				local pitch = math.atan(lift * seg.slope / span)
 				local frame = seg.home * CFrame.new(0, lift * seg.shape, 0)
 					* CFrame.Angles(pitch, 0, 0) * CFrame.Angles(0, 0, roll * seg.s)
-				moveBridgePart(seg.deck, frame * CFrame.new(0, -0.5, 0), dt)
+				cframes[seg.index] = frame * deckOffset
 				for _, trim in ipairs(seg.trim) do
-					moveBridgePart(trim.part, frame * trim.offset, dt)
+					cframes[trim.index] = frame * trim.offset
 				end
 				for _, h in ipairs(seg.hangers) do
 					local flex = hangerAmplitude * math.sin(t * hangerRate + h.phase)
-					local cf = frame * h.mount * CFrame.new(0, -h.depth, -flex * h.shape)
+					cframes[h.index] = frame * h.mount * CFrame.new(0, 0, -flex * h.shape)
 						* CFrame.Angles(math.atan(flex * h.slope / hangerLen), 0, 0)
-					moveBridgePart(h.part, cf, dt)
 				end
 			end
 			for _, swing in ipairs(pendulums) do
@@ -1307,15 +1372,33 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 				local direction = sweep % 2 == 0 and 1 or -1
 				local angle = direction * swingArc * math.cos(math.pi * progress)
 				local frame = swing.pivot * CFrame.Angles(0, 0, angle)
-				moveBridgePart(swing.arm, frame * CFrame.new(0, -armLen / 2, 0), dt)
-				moveBridgePart(swing.bob, frame * CFrame.new(0, -armLen, 0), dt)
+				cframes[swing.armIndex] = frame * armOffset
+				cframes[swing.bobIndex] = frame * bobOffset
 
 				local active = clock >= warningTime
+				swing.active = active
 				local flash = elapsed >= 0 and math.floor(clock / 0.1) % 2 == 0
-				-- Teach mode (p.Safe) only sends you back, so it stays amber: red neon means lethal only.
-				swing.bob.Color = (active and not p.Safe) and DANGER or ((not active and flash) and FLASH or amber)
+				local color = (active and not p.Safe) and DANGER or ((not active and flash) and FLASH or amber)
+				if color ~= swing.color then
+					swing.bob.Color = color
+					swing.color = color
+				end
+			end
+			if inWorkspace then
+				workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+			else
+				-- Set the initial pose before the builder parents the model.
+				for i, part in ipairs(parts) do
+					part.CFrame = cframes[i]
+				end
+			end
+			for _, seg in ipairs(segs) do
+				moveBridgePart(seg, cframes[seg.index], dt)
+			end
+			if not inWorkspace then return end
+			for _, swing in ipairs(pendulums) do
 				-- CFrame-driven hazards can enter a character without firing Touched.
-				if active and swing.bob:IsDescendantOf(workspace) then
+				if swing.active then
 					for _, hit in ipairs(workspace:GetPartsInPart(swing.bob, overlap)) do
 						local character = charOf(hit)
 						if character then hurt(character, p) end
@@ -1325,18 +1408,25 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 		end
 
 		local elapsed = 0
-		updateBridge(elapsed, 0)
+		updateBridge(elapsed, 0, false)
+		local isNearby = proximityCheck(o.Position)
 		local heartbeat
 		local function updateConnection()
 			if m:IsDescendantOf(workspace) then
 				if heartbeat then return end
+				local updatedLastFrame = false
 				heartbeat = RunService.Heartbeat:Connect(function(dt)
 					if not m:IsDescendantOf(workspace) then
 						updateConnection()
 						return
 					end
 					elapsed += dt
-					updateBridge(elapsed, dt)
+					if not isNearby(elapsed) then
+						updatedLastFrame = false
+						return
+					end
+					updateBridge(elapsed, updatedLastFrame and dt or 0, true)
+					updatedLastFrame = true
 				end)
 			elseif heartbeat then
 				heartbeat:Disconnect()
