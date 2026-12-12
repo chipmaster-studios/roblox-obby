@@ -1179,80 +1179,172 @@ def("darkness_zone", "VISION", 4, { Width = 8, Gap = 4 },
 		region(m, at(o, 22, 6, 0), Vector3.new(w + 16, 30, 36), "Darkness", {})
 	end)
 
--- galloping_bridge (ENVIRONMENT, tier 5): 8-12 anchored deck segments across a 30-40 stud
--- open gap. The deck sways sideways as a standing wave (ends still, middle widest):
---   wind(t)        = W0 * (1 + G * sin(2*pi*t / T_gallop))
---   sway_angle(t)  = A_base * sin(2*pi*t / T_sway) * wind(t)          (degrees)
---   segment i:  sideways offset = HangStuds * sin(sway_angle) * sin(pi*i/(n-1))
---               roll            = sway_angle * sin(pi*i/(n-1))
--- The swing widens over T_gallop, then settles and repeats. Falling off = the drop below.
--- Carries player: same pattern as pendulum_chain: anchored segments moved by CFrame every
--- Heartbeat, with AssemblyLinearVelocity set to that frame's motion.
--- t = server time since the bridge's epoch, so every player sees the same phase. When a player
--- dies on or near the bridge, the epoch resets so the cycle restarts at its gentlest point.
--- A neon edge strip brightens as wind(t) rises and dims as it falls.
+-- First clamped-free bending mode and its derivative with respect to normalized length s.
+local function cantileverMode(s)
+	local b, sigma = 1.8751, 0.7341
+	local x = b * s
+	local tip = math.cosh(b) - math.cos(b) - sigma * (math.sinh(b) - math.sin(b))
+	local shape = math.cosh(x) - math.cos(x) - sigma * (math.sinh(x) - math.sin(x))
+	local slope = b * (math.sinh(x) + math.sin(x) - sigma * (math.cosh(x) - math.cos(x)))
+	return shape / tip, slope / tip
+end
+
+local function moveBridgePart(part, cf, dt)
+	local old = part.CFrame
+	part.CFrame = cf
+	if dt > 0 then
+		local axis, angle = (cf.Rotation * old.Rotation:Inverse()):ToAxisAngle()
+		part.AssemblyLinearVelocity = (cf.Position - old.Position) / dt
+		part.AssemblyAngularVelocity = angle > 0 and axis * (angle / dt) or Vector3.zero
+	end
+end
+
+-- galloping_bridge: an entry-clamped deck with quarter-cycle torsion and flexible hangers.
 def("galloping_bridge", "ENVIRONMENT", 5,
-	{ Width = 8, Gap = 4, SegmentCount = 10, SpanStuds = 36, DeckWidthStuds = 4, W0 = 1.0, G = 0.8,
-		T_gallop = 12, A_base = 3, T_sway = 2.5, HangStuds = 40, EdgeColor = Color3.fromRGB(255, 140, 0) },
+	{ Width = 8, Gap = 4, SegmentCount = 10, SpanStuds = 36, DeckWidthStuds = 4,
+		BendAmplitude = 1.25, TwistDegrees = 8, DeckPeriod = 4.2, HangerAmplitude = 0.32, HangerPeriod = 1.6,
+		PendulumSwingDegrees = 38, PendulumPeriod = 3.8, EdgeColor = Color3.fromRGB(255, 140, 0) },
 	function(p)
 		local span = math.clamp(p.SpanStuds or 36, 30, 40)
 		return { Length = span + 12, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) }
 	end,
 	function(m, o, p)
-		local n = math.clamp(p.SegmentCount or 10, 8, 12)
-		local span = math.clamp(p.SpanStuds or 36, 30, 40)
-		local dw = p.DeckWidthStuds or 4
-		local w = width(p, 6)
+		local n = math.clamp(math.round(p.SegmentCount), 8, 12)
+		local span = math.clamp(p.SpanStuds, 30, 40)
+		local dw, w = p.DeckWidthStuds, width(p, 6)
 		slab(m, o, 0, 6, 0, w, { Color = p.Color })
 		exitPad(m, o, span + 12, 0, w, p)
-		local segLen = span / n
-		local DIM = Color3.fromRGB(40, 25, 10)
-		local edge = p.EdgeColor or Color3.fromRGB(255, 140, 0)
+
+		local soft = p.Safe and 0.6 or 1
+		local deckRate = 2 * math.pi / math.max(p.DeckPeriod, 3)
+		local bend = math.clamp(p.BendAmplitude, 0, 1.5) * soft
+		-- Reserve room for twist at the exit and cap the deck edge's vertical speed.
+		local edgeRadius = dw / 2
+		local twist = math.min(math.rad(math.clamp(p.TwistDegrees, 0, 12)) * soft,
+			(2 - bend) / edgeRadius, (5 / deckRate - bend) / edgeRadius)
+		local hangerRate = 2 * math.pi / math.max(p.HangerPeriod, 0.8)
+		local hangerAmplitude = math.clamp(p.HangerAmplitude, 0, 0.5)
+		local segLen, hangerLen = span / n, 3
+		local hangerColor = Color3.fromRGB(115, 140, 155)
 		local segs = {}
-		for i = 0, n - 1 do
-			local home = at(o, 6 + (i + 0.5) * segLen, -0.5, 0)
-			local deck = P(m, { Name = "BridgeDeck", Size = Vector3.new(dw, 1, segLen + 0.05), CFrame = home,
+		for i = 1, n do
+			local s = (i - 0.5) / n
+			local home = at(o, 6 + s * span, 0, 0)
+			local shape, slope = cantileverMode(s)
+			local deck = P(m, { Name = "BridgeDeck", Size = Vector3.new(dw, 1, segLen + 0.16),
+				CFrame = home * CFrame.new(0, -0.5, 0),
 				Color = Color3.fromRGB(110, 90, 70), Material = Enum.Material.WoodPlanks })
-			local strips = {}
-			for _, sx in ipairs({ -1, 1 }) do
-				table.insert(strips, P(m, { Name = "EdgeStrip", Size = Vector3.new(0.3, 0.3, segLen),
-					CFrame = home * CFrame.new(sx * (dw / 2 - 0.15), 0.65, 0), Color = DIM,
-					Material = Enum.Material.Neon, CanCollide = false, CanTouch = false }))
+			local seg = { deck = deck, home = home, s = s, shape = shape, slope = slope, trim = {}, hangers = {} }
+			table.insert(segs, seg)
+			for _, side in ipairs({ -1, 1 }) do
+				local offset = CFrame.new(side * (dw / 2 - 0.15), 0.15, 0)
+				local strip = P(m, { Name = "EdgeStrip", Size = Vector3.new(0.3, 0.3, segLen),
+					CFrame = home * offset, Color = p.EdgeColor, Material = Enum.Material.Neon,
+					CanCollide = false, CanTouch = false })
+				table.insert(seg.trim, { part = strip, offset = offset })
+				for j = 1, 3 do
+					local depth = (j - 0.5) * hangerLen / 3
+					local hShape, hSlope = cantileverMode(depth / hangerLen)
+					local mount = CFrame.new(side * (edgeRadius - 0.1), -0.35, 0)
+					local part = P(m, { Name = "BridgeHanger", Size = Vector3.new(0.22, hangerLen / 3 + 0.05, 0.22),
+						CFrame = home * mount * CFrame.new(0, -depth, 0), Color = hangerColor,
+						CanCollide = false, CanTouch = false })
+					table.insert(seg.hangers, { part = part, mount = mount, depth = depth, shape = hShape,
+						slope = hSlope, phase = i * 0.6 + side * 0.35 })
+				end
 			end
-			table.insert(segs, { deck = deck, strips = strips, home = home, env = math.sin(math.pi * i / (n - 1)) })
 		end
-		-- towers + cables from the Blender model (static; the moving deck stays Parts). The towers
-		-- stand at the deck ends, where the sway envelope is zero, so the deck never clips them.
-		local dress = skin(m, "galloping_bridge", { Bridge_Towers = true, Bridge_Towers_Neon = true, Bridge_Cables = true },
+
+		-- The imported cable mesh includes baked hangers. Use the moving Parts for those details.
+		local dress = skin(m, "galloping_bridge", { Bridge_Towers = true, Bridge_Towers_Neon = true },
 			span / 40, function(c) return c:GetPivot() * CFrame.new(0, topOf(c, "Deck_1"), 0) end)
 		if dress then
 			for _, e in pairs(dress) do placeSkin(e, at(o, 6 + span / 2, 0, 0)) end
 		end
-		-- start each cycle at the gentlest point: wind is lowest where sin(...) = -1
-		local PHASE0 = 0.75 * p.T_gallop
-		local epoch = serverTime()
-		local soft = p.Safe and 0.6 or 1 -- teach mode swings 40% less
-		onDeathIn(m, at(o, (span + 12) / 2, -10, 0), Vector3.new(60, 80, span + 20), function()
-			epoch = serverTime()
-		end)
-		running(m, function(now, dt)
-			local t = now - epoch + PHASE0
-			local wind = p.W0 * (1 + p.G * math.sin(2 * math.pi * t / p.T_gallop))
-			local sway = math.rad(p.A_base * math.sin(2 * math.pi * t / p.T_sway) * wind) * soft
-			local glow = math.clamp(wind / (p.W0 * (1 + p.G)), 0, 1)
-			local stripColor = DIM:Lerp(edge, glow)
-			for _, sg in ipairs(segs) do
-				local a = sway * sg.env
-				local cf = sg.home * CFrame.new(p.HangStuds * math.sin(a), 0, 0) * CFrame.Angles(0, 0, a)
-				local old = sg.deck.Position
-				sg.deck.CFrame = cf
-				sg.deck.AssemblyLinearVelocity = (cf.Position - old) / math.max(dt, 1 / 240) -- carry the rider
-				for k, st in ipairs(sg.strips) do
-					st.CFrame = cf * CFrame.new((k == 1 and -1 or 1) * (sg.deck.Size.X / 2 - 0.15), 0.65, 0)
-					st.Color = stripColor
+
+		local warningTime = 0.5
+		local halfPeriod = math.max(p.PendulumPeriod, 3.4) / 2
+		local swingArc = math.rad(math.clamp(p.PendulumSwingDegrees, 30, 45) * (p.Safe and 0.9 or 1))
+		local armLen = math.max(7, (edgeRadius + 1.4) / math.sin(swingArc))
+		local amber = Color3.fromRGB(255, 180, 45)
+		local pendulums = {}
+		local overlap = OverlapParams.new()
+		overlap.FilterDescendantsInstances = { m }
+		overlap.FilterType = Enum.RaycastFilterType.Exclude
+		for i = 1, 3 do
+			local pivot = at(o, 6 + span * i / 4, armLen + 1.65, 0)
+			local arm = P(m, { Name = "PendulumArm", Size = Vector3.new(0.22, armLen, 0.22),
+				CFrame = pivot, Color = hangerColor, CanCollide = false, CanTouch = false })
+			local bob = P(m, { Name = "PendulumBob", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8),
+				CFrame = pivot, Color = amber, Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
+			table.insert(pendulums, { pivot = pivot, arm = arm, bob = bob, delay = (i - 1) * halfPeriod / 3 })
+		end
+
+		local function updateBridge(t, dt)
+			local phase = t * deckRate
+			local lift = bend * math.sin(phase)
+			local roll = twist * math.cos(phase)
+			for _, seg in ipairs(segs) do
+				local pitch = math.atan(lift * seg.slope / span)
+				local frame = seg.home * CFrame.new(0, lift * seg.shape, 0)
+					* CFrame.Angles(pitch, 0, 0) * CFrame.Angles(0, 0, roll * seg.s)
+				moveBridgePart(seg.deck, frame * CFrame.new(0, -0.5, 0), dt)
+				for _, trim in ipairs(seg.trim) do
+					moveBridgePart(trim.part, frame * trim.offset, dt)
+				end
+				for _, h in ipairs(seg.hangers) do
+					local flex = hangerAmplitude * math.sin(t * hangerRate + h.phase)
+					local cf = frame * h.mount * CFrame.new(0, -h.depth, -flex * h.shape)
+						* CFrame.Angles(math.atan(flex * h.slope / hangerLen), 0, 0)
+					moveBridgePart(h.part, cf, dt)
 				end
 			end
-		end)
+			for _, swing in ipairs(pendulums) do
+				local elapsed = t - swing.delay
+				local sweep = math.floor(math.max(elapsed, 0) / halfPeriod)
+				local clock = math.max(elapsed, 0) % halfPeriod
+				local progress = math.max(0, (clock - warningTime) / (halfPeriod - warningTime))
+				local direction = sweep % 2 == 0 and 1 or -1
+				local angle = direction * swingArc * math.cos(math.pi * progress)
+				local frame = swing.pivot * CFrame.Angles(0, 0, angle)
+				moveBridgePart(swing.arm, frame * CFrame.new(0, -armLen / 2, 0), dt)
+				moveBridgePart(swing.bob, frame * CFrame.new(0, -armLen, 0), dt)
+
+				local active = clock >= warningTime
+				local flash = elapsed >= 0 and math.floor(clock / 0.1) % 2 == 0
+				-- Teach mode (p.Safe) only sends you back, so it stays amber: red neon means lethal only.
+				swing.bob.Color = (active and not p.Safe) and DANGER or ((not active and flash) and FLASH or amber)
+				-- CFrame-driven hazards can enter a character without firing Touched.
+				if active and swing.bob:IsDescendantOf(workspace) then
+					for _, hit in ipairs(workspace:GetPartsInPart(swing.bob, overlap)) do
+						local character = charOf(hit)
+						if character then hurt(character, p) end
+					end
+				end
+			end
+		end
+
+		local elapsed = 0
+		updateBridge(elapsed, 0)
+		local heartbeat
+		local function updateConnection()
+			if m:IsDescendantOf(workspace) then
+				if heartbeat then return end
+				heartbeat = RunService.Heartbeat:Connect(function(dt)
+					if not m:IsDescendantOf(workspace) then
+						updateConnection()
+						return
+					end
+					elapsed += dt
+					updateBridge(elapsed, dt)
+				end)
+			elseif heartbeat then
+				heartbeat:Disconnect()
+				heartbeat = nil
+			end
+		end
+		m.AncestryChanged:Connect(updateConnection)
+		updateConnection()
 	end)
 
 -- cantilever_resonator (ENVIRONMENT, tier 5): a 24-stud beam pivoting at its base. A pedestal

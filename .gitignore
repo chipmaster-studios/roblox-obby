@@ -2,3 +2,6 @@
 *.rbxlx.lock
 .DS_Store
 Thumbs.db
+
+# Local model drafts (tools/ollama_gen.py)
+out/
