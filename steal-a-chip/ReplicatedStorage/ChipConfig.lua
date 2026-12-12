@@ -11,6 +11,15 @@ return {
 	StealCooldown = 30,
 	StealHold = 1.5,
 	CarrySpeed = 0.8,
+	-- Numeric mesh ID for a combined skin, or material names mapped to { Id, Size, Offset }.
+	MeshIds = {
+		Common = nil,
+		Rare = nil,
+		Epic = nil,
+		Legendary = nil,
+		Pedestal = nil,
+		FoundryFrame = nil,
+	},
 	Rarities = {
 		{ Name = "Common", Odds = 65, Price = 25, Income = 1, Color = Color3.fromRGB(167, 192, 199) },
 		{ Name = "Rare", Odds = 25, Price = 85, Income = 3, Color = Color3.fromRGB(100, 190, 253) },
