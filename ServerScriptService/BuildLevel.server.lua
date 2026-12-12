@@ -520,7 +520,7 @@ local function buildBackground()
 	end
 	local center = (minP + maxP) / 2
 	local reach = math.max((maxP - minP).Magnitude / 2, 200)
-	local glows = { Color3.fromRGB(0, 140, 255), Color3.fromRGB(160, 60, 255), Color3.fromRGB(255, 40, 60), Color3.fromRGB(118, 255, 3) }
+	local glows = { Color3.fromRGB(0, 140, 255), Color3.fromRGB(160, 60, 255), Color3.fromRGB(255, 150, 0), Color3.fromRGB(118, 255, 3) } -- no red: red neon means lethal
 	local rng = Random.new(7) -- fixed seed: same skyline every server
 	local COUNT = 28
 	for i = 1, COUNT do
