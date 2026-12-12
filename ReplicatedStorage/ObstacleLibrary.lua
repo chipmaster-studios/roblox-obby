@@ -747,6 +747,47 @@ local function running(m, fn)
 	end)
 end
 
+-- Mesh skins: Blender models imported into ServerStorage.Models (see tools/blender/). A skin is
+-- visual only (no collision, no touch); the plain Parts underneath still do all the gameplay. If
+-- the model isn't there (fresh place, client require), skin() returns nil and the module keeps
+-- its plain-Part look. Imported meshes lie along their model's -X axis; SKIN_R turns that onto
+-- the obstacle's forward (-Z of `o`). `keep` lists the part names to use, the rest are dropped.
+-- `anchorFn(clone)` returns the model-space CFrame that will sit on the obstacle's frame.
+local ServerStorage = game:GetService("ServerStorage")
+local SKIN_R = CFrame.Angles(0, -math.pi / 2, 0)
+local function skin(m, modelName, keep, scale, anchorFn)
+	if not RunService:IsServer() then return nil end
+	local folder = ServerStorage:FindFirstChild("Models")
+	local src = folder and folder:FindFirstChild(modelName)
+	if not src then return nil end
+	local clone = src:Clone()
+	if scale and math.abs(scale - 1) > 1e-3 then clone:ScaleTo(scale) end
+	local anchor = anchorFn(clone)
+	local out = {}
+	for _, d in ipairs(clone:GetDescendants()) do
+		if d:IsA("BasePart") then
+			if keep[d.Name] then
+				d.Anchored, d.CanCollide, d.CanTouch, d.CanQuery, d.Massless = true, false, false, false, true
+				out[d.Name] = { part = d, rel = anchor:ToObjectSpace(d.CFrame) }
+			else
+				d:Destroy()
+			end
+		end
+	end
+	if next(out) == nil then clone:Destroy() return nil end
+	clone.Name = "Skin_" .. modelName
+	clone.Parent = m
+	return out
+end
+local function placeSkin(entry, frame)
+	entry.part.CFrame = frame * SKIN_R * entry.rel
+end
+-- y of a part's top face, relative to its model's pivot
+local function topOf(model, partName)
+	local part = model:FindFirstChild(partName, true)
+	return part and (part.Position.Y - model:GetPivot().Position.Y + part.Size.Y / 2) or 0
+end
+
 -- pendulum_chain: 3-5 pendulums across a gap, same period, each 0.35 s behind the last
 -- (a travelling wave). Hop at each crest; an orb under each platform brightens at its crest.
 def("pendulum_chain", "TIMING", 4,
@@ -1180,6 +1221,13 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 			end
 			table.insert(segs, { deck = deck, strips = strips, home = home, env = math.sin(math.pi * i / (n - 1)) })
 		end
+		-- towers + cables from the Blender model (static; the moving deck stays Parts). The towers
+		-- stand at the deck ends, where the sway envelope is zero, so the deck never clips them.
+		local dress = skin(m, "galloping_bridge", { Bridge_Towers = true, Bridge_Towers_Neon = true, Bridge_Cables = true },
+			span / 40, function(c) return c:GetPivot() * CFrame.new(0, topOf(c, "Deck_1"), 0) end)
+		if dress then
+			for _, e in pairs(dress) do placeSkin(e, at(o, 6 + span / 2, 0, 0)) end
+		end
 		-- start each cycle at the gentlest point: wind is lowest where sin(...) = -1
 		local PHASE0 = 0.75 * p.T_gallop
 		local epoch = serverTime()
@@ -1276,11 +1324,20 @@ def("cantilever_resonator", "ENVIRONMENT", 5,
 			idx = 1
 			apply()
 		end)
+		-- Blender beam (I-beam, truss, tip pad) rides on the hidden collision beam. The wall mount
+		-- is left out: it would sit on the start pad.
+		local look = skin(m, "cantilever_resonator", { CR_Beam = true, CR_Beam_Neon = true }, L / 30,
+			function(c) return c:GetPivot() * CFrame.new(0, topOf(c, "CR_Beam"), 0) end)
+		if look then beam.Transparency = 1 end
 		local CYAN = Color3.fromRGB(0, 230, 255)
 		running(m, function(t, dt)
 			local f = values[idx]
 			local deg = amplitudeDeg(f) * math.sin(2 * math.pi * f * t)
 			local a = math.rad(deg)
+			if look then
+				local top = pivot * CFrame.Angles(a, 0, 0) * CFrame.new(0, 0.2, 0) -- mesh top 0.05 under the beam's
+				for _, e in pairs(look) do placeSkin(e, top) end
+			end
 			local cf = pivot * CFrame.Angles(a, 0, 0) * CFrame.new(0, 0, -L / 2)
 			local old = beam.Position
 			beam.CFrame = cf
@@ -1330,6 +1387,14 @@ def("thermal_bar", "PHYSICS", 4,
 		end
 		local bar = P(m, { Name = "ThermalBar", Size = Vector3.new(p.BarWidth, p.BarThickness, p.L0), CFrame = barCF,
 			Color = Color3.fromRGB(150, 150, 160), Material = Enum.Material.Metal })
+		-- Blender support pedestals under the bar (extend mode only; static). The heater housing and
+		-- clamp are left out: they'd stand in the walking path.
+		if not contract then
+			local stand = skin(m, "thermal_bar", { Supports = true }, 1, function(c) return c:GetPivot() end)
+			if stand then
+				for _, e in pairs(stand) do placeSkin(e, barCF) end
+			end
+		end
 		local function pedestal(side, text, color)
 			local ped = P(m, { Name = text .. "Pedestal", Size = Vector3.new(1.5, 3.5, 1.5), CFrame = at(o, 3, 1.75, side),
 				Color = color, Material = Enum.Material.Neon })
