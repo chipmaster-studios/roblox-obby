@@ -631,8 +631,12 @@ local function hookCheckpoint(cp)
 		if not stats then return end
 		local current = cpOf(player)
 		if index <= current then return end
-		-- server-side validation: next in sequence only, and standing on/near it
-		if index ~= current + 1 and not trusted(player) then return end
+		-- server-side validation: forward progress of at most one level (a missed pad, e.g. a
+		-- midpoint you jumped past, must not lock out every later checkpoint), and standing on/near it
+		if index ~= current + 1 and not trusted(player) then
+			local from, to = CPS[current], CPS[index]
+			if not (from and to and to.Level <= from.Level + 1) then return end
+		end
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local near = root and (root.Position - cp.Position).Magnitude <= math.max(cp.Size.X, cp.Size.Z) / 2 + 10
 		if not near then return end
