@@ -58,6 +58,9 @@
         },
         "Music": {
           "$path": "StarterPlayer/StarterPlayerScripts/Music.client.lua"
+        },
+        "PlazaFX": {
+          "$path": "StarterPlayer/StarterPlayerScripts/PlazaFX.client.lua"
         }
       }
     }

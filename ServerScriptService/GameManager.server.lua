@@ -210,6 +210,12 @@ local function sendToCheckpoint(player)
 		-- On live servers the client owns its character and can overwrite one server move,
 		-- so place the whole model and repeat until it sticks.
 		local target = info and CFrame.new(info.Pos + Vector3.new(0, 4, 0)) or (cp.CFrame + Vector3.new(0, 4, 0))
+		-- On the Tower 1 start pad, face +Z: the arch, the path into Level 1 and the squad, instead
+		-- of the back of the plaza. Position is unchanged; other checkpoints are untouched.
+		local pad1 = checkpoints:FindFirstChild("1")
+		if pad1 and (target.Position - pad1.Position).Magnitude < pad1.Size.X / 2 + 5 then
+			target = CFrame.lookAt(target.Position, target.Position + Vector3.new(0, 0, 1))
+		end
 		task.spawn(function()
 			for _ = 1, 5 do
 				if not root.Parent then return end

@@ -31,6 +31,7 @@ These are defaults, not rules. The devs decide, and anyone can change this file.
 | `ServerScriptService/SpawnPlaza.server.lua` | Spawn plaza around the Tower 1 pad: arch + title, companion showcase, Beacon tower landmark. Skips anything that would overlap the course. |
 | `ServerScriptService/Ambience.server.lua` | Floor 1 lighting baseline (golden-hour sun, bloom, grade). TowerClient shifts it per tower. |
 | `StarterPlayer/StarterPlayerScripts/Music.client.lua` | Background music (Roblox-licensed APM tracks), calm → drive at Tower 3, mute button + M key. |
+| `StarterPlayer/StarterPlayerScripts/PlazaFX.client.lua` | Spawn plaza idle motion (statue sway, chevron pulse, glow breathing) + first-view camera framing. Client-only. |
 | `FLOOR2-DESIGN.md` | Floor 2 design doc. |
 | `RESEARCH-UI-PSYCHOLOGY.md` | UI and player-psychology research, with ideas to build. |
 | `tools/gen_floor2.py` | Generates the Floor 2 level list. |

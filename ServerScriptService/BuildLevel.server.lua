@@ -295,7 +295,7 @@ local function buildStartCoin()
 			{ Vector3.new(0.4, 4, pad.Size.Z), Vector3.new(-half - 0.2, 0, 0) },
 		}) do
 			part({ Name = "PadRail", Size = r[1], Position = Vector3.new(pad.Position.X, top + 2, pad.Position.Z) + r[2],
-				Color = pad.Color, Material = Enum.Material.Glass, Transparency = 0.6, Parent = Workspace })
+				Color = pad.Color, Material = Enum.Material.Glass, Transparency = 0.82, Parent = Workspace }) -- faint: still blocks, doesn't clutter the first view
 		end
 	end
 	part({ Name = "StartBlock", Size = Vector3.new(4, 2, 4), Position = sc.Block,
@@ -467,7 +467,8 @@ if pad1 then
 		if d:IsA("SpawnLocation") then
 			d.Anchored = true
 			d.Size = Vector3.new(6, 1, 6)
-			d.CFrame = pad1.CFrame + Vector3.new(0, pad1.Size.Y / 2 + 0.5, 0)
+			local at = pad1.Position + Vector3.new(0, pad1.Size.Y / 2 + 0.5, 0)
+			d.CFrame = CFrame.lookAt(at, at + Vector3.new(0, 0, 1)) -- face +Z: the arch and Level 1
 			d.Transparency = 1
 			d.CanCollide = false
 			d.Neutral = true

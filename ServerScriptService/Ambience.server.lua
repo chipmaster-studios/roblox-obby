@@ -16,7 +16,7 @@ Lighting.ColorShift_Top = Color3.fromRGB(255, 214, 170)
 Lighting.ColorShift_Bottom = Color3.fromRGB(70, 90, 130)
 Lighting.EnvironmentDiffuseScale = 0.6
 Lighting.EnvironmentSpecularScale = 0.8
-Lighting.ExposureCompensation = 0.1
+Lighting.ExposureCompensation = 0
 Lighting.GlobalShadows = true
 
 -- tune the place's existing effect of this class if it has one (no doubled bloom), else add one
@@ -30,8 +30,8 @@ local function effect(class, name, props)
 	for k, v in pairs(props) do e[k] = v end
 end
 
-effect("BloomEffect", "AmbienceBloom", { Intensity = 0.6, Size = 24, Threshold = 1.4 }) -- neon glows, walls don't
-effect("SunRaysEffect", "AmbienceSunRays", { Intensity = 0.05, Spread = 0.6 })
+effect("BloomEffect", "AmbienceBloom", { Intensity = 0.35, Size = 20, Threshold = 1.6 }) -- neon glows, walls don't
+effect("SunRaysEffect", "AmbienceSunRays", { Intensity = 0.02, Spread = 0.4 })
 effect("ColorCorrectionEffect", "AmbienceGrade", {
 	Brightness = 0.02, Contrast = 0.1, Saturation = 0.08, TintColor = Color3.fromRGB(255, 246, 236),
 })
