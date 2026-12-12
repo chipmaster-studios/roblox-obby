@@ -1,0 +1,13 @@
+/no_think
+Write an original, PG, first-person "Am I the jerk?" story, 110-130 words.
+Topic: {TOPIC}
+
+Rules:
+- The first sentence is a hook that makes someone stop scrolling: a surprising action or line of dialogue, not a description.
+- Include one twist in the middle that changes who seems to be in the wrong.
+- The narrator does something debatable, so commenters could reasonably argue both sides.
+- Do not mention mugs, cups, or coffee.
+- The last sentence is a complete question that names the exact action, for example "Am I the jerk for reading her text out loud?" Never end with "..." or a blank.
+- No real names, brands, or real people. Do not copy any existing post.
+
+Output only the story text, nothing else.

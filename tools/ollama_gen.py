@@ -20,7 +20,9 @@ def generate(model, prompt):
     req = urllib.request.Request(URL, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=900) as r:
         text = json.loads(r.read())["response"]
-    # qwen3 can still emit a reasoning block; strip it.
+    # qwen3 can still emit reasoning, sometimes without the opening <think> tag; keep only what follows.
+    if "</think>" in text:
+        text = text.rsplit("</think>", 1)[1]
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
@@ -31,6 +33,7 @@ def main():
     ap.add_argument("--prompt-file")
     ap.add_argument("--context", help="file whose contents are appended to the prompt")
     ap.add_argument("--count", type=int, default=1)
+    ap.add_argument("--topics", help="file with one topic per line; each fills {TOPIC} in the prompt (overrides --count)")
     ap.add_argument("--out", required=True, help="output folder")
     a = ap.parse_args()
     if not (a.prompt or a.prompt_file):
@@ -42,9 +45,13 @@ def main():
 
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    for i in range(1, a.count + 1):
+    topics = None
+    if a.topics:
+        topics = [t.strip() for t in pathlib.Path(a.topics).read_text(encoding="utf-8").splitlines() if t.strip()]
+    jobs = [prompt.replace("{TOPIC}", t) for t in topics] if topics else [prompt] * a.count
+    for i, job in enumerate(jobs, 1):
         path = out / f"{i:02d}.md"
-        path.write_text(generate(a.model, prompt) + "\n", encoding="utf-8")
+        path.write_text(generate(a.model, job) + "\n", encoding="utf-8")
         print("wrote", path)
 
 
