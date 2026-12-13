@@ -37,6 +37,9 @@
       },
       "Ambience": {
         "$path": "ServerScriptService/Ambience.server.lua"
+      },
+      "Cyberspace": {
+        "$path": "ServerScriptService/Cyberspace.server.lua"
       }
     },
     "StarterPlayer": {
@@ -61,6 +64,15 @@
         },
         "PlazaFX": {
           "$path": "StarterPlayer/StarterPlayerScripts/PlazaFX.client.lua"
+        },
+        "CoinSpin": {
+          "$path": "StarterPlayer/StarterPlayerScripts/CoinSpin.client.lua"
+        },
+        "RespawnClient": {
+          "$path": "StarterPlayer/StarterPlayerScripts/RespawnClient.client.lua"
+        },
+        "DigitalRain": {
+          "$path": "StarterPlayer/StarterPlayerScripts/DigitalRain.client.lua"
         }
       }
     }

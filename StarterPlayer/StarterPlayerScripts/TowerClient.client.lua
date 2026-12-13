@@ -363,12 +363,13 @@ if not stats then return end
 local tower = stats:WaitForChild("Tower")
 local coinCount = stats:WaitForChild("Coins")
 
--- Per-tower mood: factory daylight, dark server room, red-hot core, night for the boss
+-- Per-tower mood, all at cyberspace night (Ambience sets Tower 1's): violet server room,
+-- hot core, cold steel for the boss. Only the fill light's tint changes, so it's always readable.
 local normalLight = { Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime, OutdoorAmbient = Lighting.OutdoorAmbient }
 local MOODS = {
-	[2] = { Brightness = 2, ClockTime = 17.6, OutdoorAmbient = Color3.fromRGB(120, 100, 160) },
-	[3] = { Brightness = 2.2, ClockTime = 17, OutdoorAmbient = Color3.fromRGB(170, 100, 90) },
-	[4] = { Brightness = 2, ClockTime = 18, OutdoorAmbient = Color3.fromRGB(130, 130, 150) }, -- boss: dusk, readable
+	[2] = { Brightness = 1.1, ClockTime = 0, OutdoorAmbient = Color3.fromRGB(110, 96, 150) },
+	[3] = { Brightness = 1.2, ClockTime = 0, OutdoorAmbient = Color3.fromRGB(150, 100, 85) },
+	[4] = { Brightness = 1.1, ClockTime = 0, OutdoorAmbient = Color3.fromRGB(115, 118, 145) }, -- boss
 }
 local function updateLighting()
 	local goal = MOODS[math.min(tower.Value, 4)] or normalLight
