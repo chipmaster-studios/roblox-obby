@@ -159,9 +159,9 @@ def("wall_jump", "MOVEMENT", 2, { Width = 10, Timing = 1.2, Gap = 4, Safe = fals
 		local wallKey = game:GetService("HttpService"):GenerateGUID(false)
 		slab(m, o, 0, 12 + depth, 0, w, { Color = p.Color, Name = "WallJumpFloor" })
 
-		-- It spans the full path and sticks 0.75 studs beyond each edge. Its height prevents a
+		-- It spans exactly the path width, with its side faces flush to the path edges. Its height prevents a
 		-- normal jump over the top; the route is around an end, using the side face to wall-jump.
-		local wall = P(m, { Name = "JumpWall", Size = Vector3.new(w + 1.5, 12, depth),
+		local wall = P(m, { Name = "JumpWall", Size = Vector3.new(w, 12, depth),
 			CFrame = at(o, start + depth / 2, 6, 0),
 			Color = Color3.fromRGB(255, 190, 45), Material = Enum.Material.Metal })
 		wall:SetAttribute("WallJump", true)
