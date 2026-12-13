@@ -197,6 +197,29 @@ local function deathYFor(player)
 	return deathY(player:GetAttribute("Level") or 1)
 end
 
+-- Respawn moves. The client owns its character, so the server asks the client to move itself
+-- (RemoteEvent ObbyRespawn) and moves its own copy too. Only one move per character at a time:
+-- the fall check runs every 0.1 s and used to start a new move each tick while the client's old
+-- falling position was still arriving, so players flickered between the fall spot and the checkpoint.
+local respawnEvent = ReplicatedStorage:FindFirstChild("ObbyRespawn") or Instance.new("RemoteEvent")
+respawnEvent.Name = "ObbyRespawn"
+respawnEvent.Parent = ReplicatedStorage
+local moving = setmetatable({}, { __mode = "k" }) -- character -> os.clock() its move started
+local function moveCharacter(player, character, root, target)
+	if moving[character] and os.clock() - moving[character] < 1.5 then return end
+	moving[character] = os.clock()
+	respawnEvent:FireClient(player, target)
+	root.AssemblyLinearVelocity = Vector3.zero
+	character:PivotTo(target)
+	task.delay(0.7, function() -- one retry if neither move landed
+		if root.Parent and (root.Position - target.Position).Magnitude > 8 then
+			respawnEvent:FireClient(player, target)
+			root.AssemblyLinearVelocity = Vector3.zero
+			character:PivotTo(target)
+		end
+	end)
+end
+
 local function sendToCheckpoint(player)
 	if player:GetAttribute("Floor") == 2 then return end -- Floor2 script handles Floor 2
 	local stats = getStats(player)
@@ -207,8 +230,6 @@ local function sendToCheckpoint(player)
 	local info = CPS[cpOf(player)]
 	local cp = checkpoints:FindFirstChild(tostring(tower))
 	if info or cp then
-		-- On live servers the client owns its character and can overwrite one server move,
-		-- so place the whole model and repeat until it sticks.
 		local target = info and CFrame.new(info.Pos + Vector3.new(0, 4, 0)) or (cp.CFrame + Vector3.new(0, 4, 0))
 		-- On the Tower 1 start pad, face +Z: the arch, the path into Level 1 and the squad, instead
 		-- of the back of the plaza. Position is unchanged; other checkpoints are untouched.
@@ -216,15 +237,7 @@ local function sendToCheckpoint(player)
 		if pad1 and (target.Position - pad1.Position).Magnitude < pad1.Size.X / 2 + 5 then
 			target = CFrame.lookAt(target.Position, target.Position + Vector3.new(0, 0, 1))
 		end
-		task.spawn(function()
-			for _ = 1, 5 do
-				if not root.Parent then return end
-				root.AssemblyLinearVelocity = Vector3.zero
-				character:PivotTo(target)
-				task.wait(0.3)
-				if (root.Position - target.Position).Magnitude < 8 then return end
-			end
-		end)
+		moveCharacter(player, character, root, target)
 	end
 	player:SetAttribute("Level", info and info.Level or firstLevel(tower))
 end

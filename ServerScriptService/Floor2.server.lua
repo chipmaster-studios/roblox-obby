@@ -160,21 +160,31 @@ local function hud(player)
 	end
 end
 
+-- One respawn move per character at a time; the client moves itself (see GameManager's ObbyRespawn).
+local respawnEvent = ReplicatedStorage:WaitForChild("ObbyRespawn", 10)
+local moving = setmetatable({}, { __mode = "k" })
+local function moveCharacter(player, character, hrp, target)
+	if moving[character] and os.clock() - moving[character] < 1.5 then return end
+	moving[character] = os.clock()
+	if respawnEvent then respawnEvent:FireClient(player, target) end
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	character:PivotTo(target)
+	task.delay(0.7, function()
+		if hrp.Parent and (hrp.Position - target.Position).Magnitude > 8 then
+			if respawnEvent then respawnEvent:FireClient(player, target) end
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			character:PivotTo(target)
+		end
+	end)
+end
+
 local function sendToCP(player)
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	local info = CPS[player:GetAttribute("F2CP") or 1]
 	if not hrp or not info then return end
 	local target = CFrame.new(info.Pos + Vector3.new(0, 4, 0))
-	task.spawn(function()
-		for _ = 1, 5 do
-			if not hrp.Parent then return end
-			hrp.AssemblyLinearVelocity = Vector3.zero
-			character:PivotTo(target)
-			task.wait(0.3)
-			if (hrp.Position - target.Position).Magnitude < 8 then return end
-		end
-	end)
+	moveCharacter(player, character, hrp, target)
 end
 
 local function enterFloor2(player)
