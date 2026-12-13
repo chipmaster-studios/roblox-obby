@@ -236,13 +236,13 @@ local DEFS = {
 }
 
 
--- Keep wall jumps frequent on Floor 2 and continue the depth progression from Floor 1.
+-- Keep wall jumps frequent on Floor 2, with depth capped at 5 studs.
 for levelIndex, definition in ipairs(DEFS) do
 	if (levelIndex - 1) % 3 == 0 then
 		local source = definition.Obstacles[1]
 		local params = {}
 		for k, v in pairs((source and source.Params) or {}) do params[k] = v end
-		params.WallDepth = 10 + math.floor((levelIndex - 1) / 3)
+		params.WallDepth = math.min(5, 4 + math.floor((levelIndex - 1) / 3))
 		table.insert(definition.Obstacles, math.ceil(#definition.Obstacles / 2), { Name = "wall_jump", Params = params })
 	end
 end
