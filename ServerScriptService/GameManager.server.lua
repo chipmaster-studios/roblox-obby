@@ -7,6 +7,7 @@
 -- Player attribute "Level" = which level you're on (1..18, 19 = boss run), used for DeathY and the HUD.
 
 local Players = game:GetService("Players")
+local PhysicsService = game:GetService("PhysicsService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -20,6 +21,20 @@ for name, found in pairs({ Checkpoints = checkpoints, Coins = coins, Course = co
 		return
 	end
 end
+
+local PLAYER_COLLISION_GROUP = "ObbyPlayers"
+local collisionGroupRegistered = false
+for _, group in ipairs(PhysicsService:GetRegisteredCollisionGroups()) do
+	if group.name == PLAYER_COLLISION_GROUP then
+		collisionGroupRegistered = true
+		break
+	end
+end
+if not collisionGroupRegistered then
+	PhysicsService:RegisterCollisionGroup(PLAYER_COLLISION_GROUP)
+end
+PhysicsService:CollisionGroupSetCollidable(PLAYER_COLLISION_GROUP, PLAYER_COLLISION_GROUP, false)
+PhysicsService:CollisionGroupSetCollidable(PLAYER_COLLISION_GROUP, "Default", true)
 
 local function loadModule(name)
 	local module = ReplicatedStorage:WaitForChild(name, 10)
@@ -399,6 +414,15 @@ local function setupPlayer(player)
 
 	local firstSpawn = true
 	local function onCharacter(character)
+		local function applyPlayerCollisionGroup(instance)
+			if instance:IsA("BasePart") then
+				instance.CollisionGroup = PLAYER_COLLISION_GROUP
+			end
+		end
+		character.DescendantAdded:Connect(applyPlayerCollisionGroup)
+		for _, descendant in ipairs(character:GetDescendants()) do
+			applyPlayerCollisionGroup(descendant)
+		end
 		character:WaitForChild("HumanoidRootPart", 5)
 		task.wait() -- let the character finish loading
 		sendToCheckpoint(player)

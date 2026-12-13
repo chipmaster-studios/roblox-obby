@@ -149,12 +149,12 @@ local D = { Width = 8, Timing = 1.2, Gap = 4, Safe = false }
 -- wall_jump: a full-width wall must be cleared by kicking off its side and rounding an end
 def("wall_jump", "MOVEMENT", 2, { Width = 10, Timing = 1.2, Gap = 4, Safe = false, WallDepth = 4 },
 	function(p)
-		local depth = math.max(4, p.WallDepth or 4)
+		local depth = math.clamp(p.WallDepth or 4, 4, 5)
 		return { Length = 12 + depth, Rise = 0, MinRise = 0, ExitWidth = math.max(p.Width or 8, 6) }
 	end,
 	function(m, o, p)
 		local w = math.max(p.Width or 8, 6)
-		local depth = math.max(4, p.WallDepth or 4)
+		local depth = math.clamp(p.WallDepth or 4, 4, 5)
 		local start, wallEnd = 6, 6 + depth
 		local wallKey = game:GetService("HttpService"):GenerateGUID(false)
 		slab(m, o, 0, 12 + depth, 0, w, { Color = p.Color, Name = "WallJumpFloor" })

@@ -278,13 +278,13 @@ local DEFS = {
 }
 
 
--- Place a wall jump every three levels. Each one is one stud deeper than the last.
+-- Place a wall jump every three levels. Depth increases from 4 to 5 studs, then stays capped.
 for levelIndex, definition in ipairs(DEFS) do
 	if (levelIndex - 1) % 3 == 0 then
 		local source = definition.Obstacles[1]
 		local params = {}
 		for k, v in pairs((source and source.Params) or {}) do params[k] = v end
-		params.WallDepth = 4 + math.floor((levelIndex - 1) / 3)
+		params.WallDepth = math.min(5, 4 + math.floor((levelIndex - 1) / 3))
 		table.insert(definition.Obstacles, math.ceil(#definition.Obstacles / 2), { Name = "wall_jump", Params = params })
 	end
 end
