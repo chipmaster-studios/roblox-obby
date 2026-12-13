@@ -1257,8 +1257,9 @@ end
 -- galloping_bridge: an entry-clamped deck with quarter-cycle torsion and flexible hangers.
 def("galloping_bridge", "ENVIRONMENT", 5,
 	{ Width = 8, Gap = 4, SegmentCount = 10, SpanStuds = 36, DeckWidthStuds = 4,
-		BendAmplitude = 1.25, TwistDegrees = 8, DeckPeriod = 4.2, HangerAmplitude = 0.32, HangerPeriod = 1.6,
-		PendulumSwingDegrees = 38, PendulumPeriod = 3.8, EdgeColor = Color3.fromRGB(255, 140, 0) },
+		BendAmplitude = 1.45, TwistDegrees = 10, DeckPeriod = 3.8, HangerAmplitude = 0.3, HangerPeriod = 1.4,
+		CableSag = 6.5, CableMidHeight = 2.6, CableSway = 0.35,
+		PendulumCount = 4, PendulumSwingDegrees = 40, PendulumPeriod = 3.5, EdgeColor = Color3.fromRGB(255, 140, 0) },
 	function(p)
 		local span = math.clamp(p.SpanStuds or 36, 30, 40)
 		return { Length = span + 12, Rise = 0, MinRise = 0, ExitWidth = width(p, 6) }
@@ -1279,7 +1280,12 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 			(2 - bend) / edgeRadius, (5 / deckRate - bend) / edgeRadius)
 		local hangerRate = 2 * math.pi / math.max(p.HangerPeriod, 0.8)
 		local hangerAmplitude = math.clamp(p.HangerAmplitude, 0, 0.5)
-		local segLen, hangerLen = span / n, 3
+		local segLen = span / n
+		-- Main cables: a parabola over the deck edges, lowest at midspan.
+		local function cableHeight(s)
+			return math.max(p.CableMidHeight, 1.8) + math.clamp(p.CableSag, 0, 9) * (2 * s - 1) ^ 2
+		end
+		local cableSway = math.clamp(p.CableSway, 0, 0.6)
 		local hangerColor = Color3.fromRGB(115, 140, 155)
 		local deckOffset = CFrame.new(0, -0.5, 0)
 		local parts, cframes = table.create(n * 9 + 6), table.create(n * 9 + 6)
@@ -1304,17 +1310,28 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 					CFrame = home * offset, Color = p.EdgeColor, Material = Enum.Material.Neon,
 					CanCollide = false, CanTouch = false })
 				table.insert(seg.trim, { index = addMovingPart(strip), offset = offset })
-				local mount = CFrame.new(side * (edgeRadius - 0.1), -0.35, 0)
+				-- Vertical hanger: deck edge up to the main cable, 3 pieces so it can bow.
+				local hangerLen = cableHeight(s)
+				local foot = CFrame.new(side * (edgeRadius - 0.1), 0, 0)
+				local pieces = {}
 				for j = 1, 3 do
-					local depth = (j - 0.5) * hangerLen / 3
-					local hShape, hSlope = cantileverMode(depth / hangerLen)
-					local hangerMount = mount * CFrame.new(0, -depth, 0)
-					local part = P(m, { Name = "BridgeHanger", Size = Vector3.new(0.22, hangerLen / 3 + 0.05, 0.22),
-						CFrame = home * hangerMount, Color = hangerColor,
-						CanCollide = false, CanTouch = false })
-					table.insert(seg.hangers, { index = addMovingPart(part), mount = hangerMount, shape = hShape,
-						slope = hSlope, phase = i * 0.6 + side * 0.35 })
+					local part = P(m, { Name = "BridgeHanger", Size = Vector3.new(0.22, 0.22, hangerLen / 3 + 0.06),
+						CFrame = home * foot * CFrame.new(0, (j - 0.5) * hangerLen / 3, 0), Color = hangerColor,
+						CanCollide = false, CanTouch = false, CanQuery = false })
+					pieces[j] = addMovingPart(part)
 				end
+				table.insert(seg.hangers, { side = side, foot = foot, length = hangerLen, pieces = pieces,
+					phase = i * 0.6 + side * 0.35 })
+			end
+		end
+		-- Cable pieces between neighbouring hanger tops, one run per side.
+		local cableRuns = {}
+		for i = 1, n - 1 do
+			for k = 1, 2 do
+				local part = P(m, { Name = "BridgeCable", Size = Vector3.new(0.35, 0.35, segLen + 0.15),
+					CFrame = segs[i].home, Color = Color3.fromRGB(70, 78, 88), Material = Enum.Material.Metal,
+					CanCollide = false, CanTouch = false, CanQuery = false })
+				table.insert(cableRuns, { a = i, k = k, index = addMovingPart(part) })
 			end
 		end
 
@@ -1326,7 +1343,8 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 		end
 
 		local warningTime = 0.5
-		local halfPeriod = math.max(p.PendulumPeriod, 3.4) / 2
+		local halfPeriod = math.max(p.PendulumPeriod, 3.2) / 2
+		local pendulumCount = math.clamp(math.round(p.PendulumCount or 3), 1, 5)
 		local swingArc = math.rad(math.clamp(p.PendulumSwingDegrees, 30, 45) * (p.Safe and 0.9 or 1))
 		local armLen = math.max(7, (edgeRadius + 1.4) / math.sin(swingArc))
 		local armOffset = CFrame.new(0, -armLen / 2, 0)
@@ -1336,14 +1354,14 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 		local overlap = OverlapParams.new()
 		overlap.FilterDescendantsInstances = { m }
 		overlap.FilterType = Enum.RaycastFilterType.Exclude
-		for i = 1, 3 do
-			local pivot = at(o, 6 + span * i / 4, armLen + 1.65, 0)
+		for i = 1, pendulumCount do
+			local pivot = at(o, 6 + span * i / (pendulumCount + 1), armLen + 1.65, 0)
 			local arm = P(m, { Name = "PendulumArm", Size = Vector3.new(0.22, armLen, 0.22),
 				CFrame = pivot, Color = hangerColor, CanCollide = false, CanTouch = false })
 			local bob = P(m, { Name = "PendulumBob", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8),
 				CFrame = pivot, Color = amber, Material = Enum.Material.Neon, CanCollide = false, CanTouch = false })
 			table.insert(pendulums, { pivot = pivot, armIndex = addMovingPart(arm), bobIndex = addMovingPart(bob),
-				bob = bob, color = amber, delay = (i - 1) * halfPeriod / 3 })
+				bob = bob, color = amber, delay = (i - 1) * halfPeriod / pendulumCount })
 		end
 
 		local function updateBridge(t, dt, inWorkspace)
@@ -1358,11 +1376,31 @@ def("galloping_bridge", "ENVIRONMENT", 5,
 				for _, trim in ipairs(seg.trim) do
 					cframes[trim.index] = frame * trim.offset
 				end
+				-- Hangers are near-inextensible, so the cable node rides the deck edge (bending lifts both
+				-- cables, twist moves them opposite ways). The cable lags sideways, and the hanger bows in
+				-- its first string mode, harder while the deck moves fastest.
+				local up, out, along = seg.home.UpVector, seg.home.RightVector, seg.home.LookVector
+				local deckSpeed = math.abs(math.cos(phase))
+				seg.tops = seg.tops or {}
 				for _, h in ipairs(seg.hangers) do
-					local flex = hangerAmplitude * math.sin(t * hangerRate + h.phase)
-					cframes[h.index] = frame * h.mount * CFrame.new(0, 0, -flex * h.shape)
-						* CFrame.Angles(math.atan(flex * h.slope / hangerLen), 0, 0)
+					local foot = (frame * h.foot).Position
+					local sway = cableSway * math.sin(phase - 0.9 + seg.s * 1.2)
+					local top = foot + up * h.length + out * (h.side * sway)
+					seg.tops[h.side] = top
+					local bow = hangerAmplitude * (0.35 + 0.65 * deckSpeed) * math.sin(t * hangerRate + h.phase)
+					local prev = foot
+					for j = 1, 3 do
+						local u = j / 3
+						local node = foot:Lerp(top, u) + along * (bow * math.sin(math.pi * u))
+						cframes[h.pieces[j]] = CFrame.lookAt((prev + node) / 2, node)
+						prev = node
+					end
 				end
+			end
+			for _, run in ipairs(cableRuns) do
+				local side = run.k == 1 and -1 or 1
+				local a, b = segs[run.a].tops[side], segs[run.a + 1].tops[side]
+				cframes[run.index] = CFrame.lookAt((a + b) / 2, b)
 			end
 			for _, swing in ipairs(pendulums) do
 				local elapsed = t - swing.delay
