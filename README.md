@@ -2,6 +2,8 @@
 
 An obstacle course with checkpoints, kill bricks, coins, and a leaderboard.
 
+[Game research and graphs](research/README.md) cover the games we studied, prototype ideas and playtests for the team.
+
 ## 1. Install Roblox Studio
 Download it from https://create.roblox.com, sign in, then click **New → Baseplate**.
 
