@@ -25,6 +25,8 @@ Give each game **five minutes**. Use a phone for at least half the list. Try the
 
 ## What moved this week
 
+Read the [Road to Area 51 case study](RESEARCH-ROAD-TO-AREA-51.md) for the timeline, creator coverage and a two-player experiment.
+
 [RoVitals weekly averages](https://rovitals.com/insights) for two complete UTC weeks, drawn from its 101-game comparison on December 15. These are average simultaneous players, rounded here to whole players. The [methodology](https://rovitals.com/about) describes sampling of public counts. Updates, promotion, seasonality and a low starting point can all affect the change. These figures cannot tell us revenue, development time, retention or why a game grew.
 
 | Game | Nov 30–Dec 6 | Dec 7–13 | Change | Question worth testing |
