@@ -16,7 +16,8 @@ URL = "http://localhost:11434/api/generate"
 
 
 def generate(model, prompt):
-    body = json.dumps({"model": model, "prompt": prompt, "stream": False, "think": False}).encode()
+    think = "low" if model == "chip-research" else False
+    body = json.dumps({"model": model, "prompt": prompt, "stream": False, "think": think}).encode()
     req = urllib.request.Request(URL, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=900) as r:
         text = json.loads(r.read())["response"]
@@ -28,7 +29,8 @@ def generate(model, prompt):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="qwen3:30b", choices=["qwen3:30b", "qwen3:8b"])
+    ap.add_argument("--model", default="qwen3:30b",
+                    choices=["qwen3:30b", "qwen3:8b", "qwen3.8:27b", "chip-research"])
     ap.add_argument("--prompt")
     ap.add_argument("--prompt-file")
     ap.add_argument("--context", help="file whose contents are appended to the prompt")

@@ -1,5 +1,9 @@
 # Ollama Integration Workflow
 
+## Optional local research profile
+
+See the [eight-game comparison](research/area51/README.md#run-it-locally) for setup and a table-reading test. The optional `chip-research` profile uses Qwen3.8 27B. Use `ollama run chip-research` for chat or `python tools/ollama_gen.py --model chip-research --prompt "Suggest a one-variable co-op replay test." --out out/research` for a draft. It has no web access through these scripts. Calculate metrics with Python and review its conclusions.
+
 ## Overview
 
 Chipmaster Obby (`chipmaster-studios/roblox-obby`) is built with Claude Code and Codex. Ollama can run two local models on a dev machine:

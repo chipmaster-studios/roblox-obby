@@ -8,6 +8,8 @@ The design bet I'd test is a group decision that doubles as a video hook. **The 
 
 ![Daily average concurrent players and estimated minutes per visit from December 1 to 14. Growth accelerates on December 4 and continues before the December 12 update.](art/road-to-area-51-growth.png)
 
+See [three graphs comparing eight games](research/area51/README.md) for a closer look at the two weekends and the Mondays that followed.
+
 ## The timeline
 
 All dates are UTC where available. Player counts come from [RoVitals daily history](https://rovitals.com/game/115862955981341). Creation on November 15 and the first tracked sample on November 27 tell us little about the length of development or the exact public launch.
