@@ -35,6 +35,8 @@ Delivery checkpoints the original owner's slot and stages the receiver's slot. A
 
 ## Open questions
 
+See the [arcade progression proposal and pacing simulation](PROGRESSION.md) for an experiment to try after v0.
+
 - How often does the shared conveyor leave new players waiting for an affordable offer?
 - When all eight pads are full, should players recycle a chip, trade it, or upgrade a pad?
 - Is the trip home long enough for the owner to intercept a carrier?
