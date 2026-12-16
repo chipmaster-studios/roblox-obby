@@ -7,6 +7,7 @@
 | When did Road to Area 51 take off? | [Breakout timeline, creator coverage and updates](../RESEARCH-ROAD-TO-AREA-51.md) |
 | Did other games see the same growth? | [Eight-game comparison](area51/README.md) and [112 daily observations](area51/daily.csv) |
 | What could we prototype in a few days? | [Three Qwen pitches](qwen-progression-pitches.md) and [the team's shortlist](../RESEARCH-ROBLOX-GAMES.md#the-shortlist) |
+| How would we build The Hollow Vault? | [Full progression plan and four-day team schedule](hollow-vault/README.md) or [downloadable HTML](hollow-vault/The-Hollow-Vault.html) |
 | What happens when a player fills every pad? | [Steal a Chip design](../steal-a-chip/DESIGN.md) and [progression proposal with pacing simulations](../steal-a-chip/PROGRESSION.md) |
 | How should the interface guide a new player? | [UI and player psychology notes](../RESEARCH-UI-PSYCHOLOGY.md) |
 
