@@ -26,5 +26,7 @@ for _, kind in { "chance", "cache" } do
 	for _, card in Board.decks[kind] do
 		print("- " .. card.text)
 	end
-	print("")
+	if kind == "chance" then
+		print("")
+	end
 end

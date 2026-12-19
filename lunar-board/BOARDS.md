@@ -109,4 +109,3 @@ The circuit runs clockwise from the upper left. Rent columns show the base amoun
 - Deliver a radio array. Collect 155 cr.
 - Emergency shuttle. Keep a release pass.
 - Cargo sled overshot its dock. Advance three sectors.
-
