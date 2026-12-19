@@ -1,0 +1,26 @@
+{
+  "name": "Lunar Board",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {"$className": "Workspace", "$properties": {"Gravity": 32.5, "StreamingEnabled": false}},
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Lunar": {
+        "$path": "ReplicatedStorage",
+        "Command": {"$className": "RemoteEvent"},
+        "Snapshot": {"$className": "RemoteEvent"}
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Lunar": {"$path": "ServerScriptService"}
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Lunar": {"$path": "StarterPlayer/StarterPlayerScripts"}
+      }
+    }
+  }
+}
